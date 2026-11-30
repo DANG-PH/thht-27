@@ -32,6 +32,7 @@ Tài liệu học riêng: [hoc-tap/](hoc-tap/) – `dang.pdf`, `duc.pdf`, `hung.
 **Việc còn lại:**
 
 - [ ] Khai báo secrets `VPS_HOST`, `VPS_SSH_KEY` cho repo `thht-27` để CI/CD tự deploy.
+- [ ] Chuyển quyền sở hữu `thht-27-fe` cho Đức (Settings → Danger Zone → Transfer); đồng bộ FE bằng `make fe-pull` / `make fe-push`.
 - [ ] Điền họ tên, MSSV vào báo cáo.
 - [ ] Đọc kỹ `consumer.go`, `relay.go`, `finance/sqlite/repository.go` – mỗi file trả lời được "dòng này để làm gì".
 
@@ -44,7 +45,7 @@ Tài liệu học riêng: [hoc-tap/](hoc-tap/) – `dang.pdf`, `duc.pdf`, `hung.
 | Trang web demo | `web/app/dashboard.tsx`, `web/components/*` |
 | Kết nối dữ liệu thời gian thực (SSE) | `web/lib/useEventStream.ts` |
 | Quy tắc đối chiếu trên web (giống `verify`) | `web/lib/derive.ts`, `web/lib/topic.ts` |
-| Deploy giao diện lên Vercel (tài khoản của Đức) | Vercel: Root Directory `web`, biến `NEXT_PUBLIC_API_URL=https://thht27.dangpham.id.vn` |
+| Repo FE riêng + deploy Vercel (tài khoản của Đức) | <https://github.com/DANG-PH/thht-27-fe>, biến `NEXT_PUBLIC_API_URL=https://thht27.dangpham.id.vn` |
 | Kịch bản trình diễn | [kich-ban-demo.md](kich-ban-demo.md) |
 
 **Không cần hiểu sâu Go.** Cần nói được: trình duyệt **không** nối RabbitMQ; web lấy dữ liệu từ Dashboard API qua SSE; mỗi "gói tin" trên sơ đồ là một dòng nhật ký thật; số Ready/Unacked lấy từ trang quản trị RabbitMQ.
@@ -53,7 +54,8 @@ Tài liệu học riêng: [hoc-tap/](hoc-tap/) – `dang.pdf`, `duc.pdf`, `hung.
 
 **Việc còn lại:**
 
-- [ ] Deploy `web/` lên Vercel theo README (mục "Giao diện trên Vercel"), gửi link cho nhóm.
+- [ ] Nhận quyền sở hữu repo `thht-27-fe` (Đăng chuyển sang tài khoản GitHub của Đức) hoặc fork về, rồi deploy lên Vercel theo README của repo đó; gửi link cho nhóm.
+- [ ] Sửa giao diện thì làm ở `thht-27-fe`; báo Đăng chạy `make fe-pull` trước khi deploy VPS.
 - [ ] Tập trình diễn theo kịch bản 2 lần.
 - [ ] Chụp thêm ảnh nếu muốn đưa vào slide.
 

@@ -136,7 +136,8 @@ VPS 103.116.52.198 (dùng chung nhiều dự án)
 ```
 
 - Deploy: `make release` (máy dev hoặc GitHub Actions) → chép `release.tar.gz` → `scripts/deploy-remote.sh` (giải nén vào thư mục tạm, thay `bin/` và `web-dist/`, `docker compose up -d --wait`, `pm2 startOrReload`, kiểm tra sống).
-- CI/CD: workflow đã có; **cần thêm secrets** `VPS_HOST`, `VPS_SSH_KEY` thì job deploy mới chạy.
+- CI/CD: workflow đã có; **cần thêm secrets** `VPS_HOST`, `VPS_SSH_KEY` thì job deploy mới chạy (khóa `~/.ssh/id_ed25519_cicd`, nhãn `ci-cd-deploy`, đã được VPS chấp nhận).
+- Repo FE riêng `thht-27-fe` (cho Đức deploy Vercel) tách từ `web/` bằng `git subtree`: `make fe-push` (web/ → thht-27-fe), `make fe-pull` (thht-27-fe → web/). Chạy `fe-pull` trước `make release` nếu Đức vừa sửa giao diện.
 - Chạy e2e trên VPS: `pm2 stop deploy/ecosystem.config.js && bash scripts/e2e.sh; pm2 startOrReload deploy/ecosystem.config.js`.
 - Healthcheck RabbitMQ dùng `rabbitmq-diagnostics check_running` (không dùng `ping`: ping trả lời trước khi app sẵn sàng – từng làm T8 đọc số liệu quá sớm).
 - Cert tách riêng vì `certbot renew` chung dùng standalone + hook dừng nginx; webroot của thht27 cần nginx đang chạy.

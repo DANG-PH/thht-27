@@ -182,13 +182,16 @@ Chứng chỉ: certbot `--webroot` với cấu hình riêng `/etc/letsencrypt/th
 | RabbitMQ ngừng hẳn | `docker stop nmtht-rabbitmq` … `docker start nmtht-rabbitmq` |
 | Trang quản trị RabbitMQ | `ssh -L 15672:127.0.0.1:15672 root@<ip>` rồi mở http://localhost:15672 (tài khoản trong `/root/thht-27/.env`) |
 
-### Giao diện trên Vercel (tùy chọn)
+### Giao diện trên Vercel – repo FE riêng `thht-27-fe`
 
-Web dùng được cùng một Dashboard API qua domain (Dashboard có CORS):
+`web/` được tách thành repo riêng <https://github.com/DANG-PH/thht-27-fe> (bằng `git subtree`, giữ lịch sử) để người làm FE tự deploy lên Vercel. `web/` ở repo này vẫn là bản gốc; đồng bộ hai chiều:
 
-1. Vercel → *Add New Project* → import repo, **Root Directory = `web`**.
-2. *Environment Variables*: `NEXT_PUBLIC_API_URL = https://thht27.dangpham.id.vn`.
-3. Deploy. Trình duyệt gọi thẳng `https://thht27.dangpham.id.vn/api/*` (SSE, gửi sự kiện, danh mục).
+```bash
+make fe-push    # web/ → thht-27-fe
+make fe-pull    # thht-27-fe → web/
+```
+
+Trên Vercel: import `thht-27-fe` (Root Directory `./`), biến `NEXT_PUBLIC_API_URL = https://thht27.dangpham.id.vn`. Trình duyệt gọi thẳng `https://thht27.dangpham.id.vn/api/*` (Dashboard có CORS). Vercel chỉ cho **chủ repo** import repo thuộc tài khoản cá nhân, nên repo FE phải nằm ở tài khoản của người deploy (chuyển quyền sở hữu hoặc fork). Chi tiết: README của `thht-27-fe`.
 
 ## Viết một subscriber mới
 

@@ -98,15 +98,17 @@ Trình duyệt ──POST /api/send──► Dashboard ──► Academic (khi b
 
 ---
 
-## 5. Deploy giao diện lên Vercel (tài khoản của Đức)
+## 5. Repo FE riêng và deploy lên Vercel (tài khoản của Đức)
 
-Backend (RabbitMQ, Academic, Dashboard, workers) vẫn chạy trên VPS của Đăng. Vercel chỉ chạy giao diện; trình duyệt gọi thẳng Dashboard API qua `https://thht27.dangpham.id.vn/api/*` (đã bật CORS).
+Giao diện có repo riêng: **<https://github.com/DANG-PH/thht-27-fe>** (tách từ thư mục `web/` của repo chính, giữ nguyên lịch sử). Backend (RabbitMQ, Academic, Dashboard, workers) vẫn chạy trên VPS của Đăng; Vercel chỉ chạy giao diện, trình duyệt gọi thẳng Dashboard API qua `https://thht27.dangpham.id.vn/api/*` (đã bật CORS).
 
-1. Fork/được mời vào repo `DANG-PH/thht-27` trên GitHub.
-2. <https://vercel.com> → **Add New… → Project** → chọn repo.
-3. **Root Directory:** `web` (bấm *Edit*, chọn thư mục `web`). Framework: Next.js (tự nhận).
-4. **Environment Variables:** thêm `NEXT_PUBLIC_API_URL` = `https://thht27.dangpham.id.vn` (không có dấu `/` cuối).
-5. **Deploy.** Mở link `*.vercel.app`: chấm "Trực tiếp" xanh là đã nhận dữ liệu.
+Vercel **chỉ cho chủ repo** import repo thuộc tài khoản cá nhân – cộng tác viên (collaborator) không import được. Vì vậy repo phải thuộc tài khoản GitHub của Đức: Đăng **chuyển quyền sở hữu** repo sang Đức (hoặc Đức **fork** về).
+
+1. Nhận repo `thht-27-fe` về tài khoản GitHub của Đức (nhận lời mời chuyển quyền, hoặc bấm *Fork*).
+2. <https://vercel.com> → đăng nhập bằng GitHub → **Add New… → Project** → chọn `thht-27-fe`. Framework: Next.js (tự nhận), Root Directory: `./`.
+3. **Environment Variables:** thêm `NEXT_PUBLIC_API_URL` = `https://thht27.dangpham.id.vn` (không có dấu `/` cuối).
+4. **Deploy.** Mở link `*.vercel.app`: chấm "Trực tiếp" xanh là đã nhận dữ liệu. Từ đó mỗi lần push lên `main`, Vercel tự deploy lại.
+5. Sửa giao diện: làm ở `thht-27-fe` (GitHub Actions của repo chạy typecheck + build). Báo Đăng chạy `make fe-pull` để đưa thay đổi về repo chính trước khi deploy VPS.
 
 Kiểm tra nhanh khi lỗi:
 

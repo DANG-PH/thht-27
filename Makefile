@@ -8,7 +8,7 @@ APP_PATH ?= /root/thht-27
 SSH := ssh -i $(SSH_KEY) -o BatchMode=yes
 SCP := scp -i $(SSH_KEY) -o BatchMode=yes
 
-.PHONY: help test build web release run stop e2e deploy pdf
+.PHONY: help test build web release run stop e2e deploy pdf fe-push fe-pull
 
 help: ## Liệt kê các lệnh
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-9s %s\n", $$1, $$2}'
@@ -49,3 +49,12 @@ deploy: release ## Deploy thủ công lên VPS: make deploy VPS=root@<ip>
 
 pdf: ## Xuất tài liệu học docs/hoc-tap/*.md ra PDF (cần python3-markdown, Chrome)
 	python3 docs/hoc-tap/build-pdf.py
+
+# Repo FE riêng (Vercel) được tách từ web/ bằng git subtree, giữ nguyên lịch sử.
+FE_REPO ?= https://github.com/DANG-PH/thht-27-fe.git
+
+fe-push: ## Đẩy thay đổi của web/ sang repo FE riêng (thht-27-fe)
+	git subtree push --prefix=web $(FE_REPO) main
+
+fe-pull: ## Lấy thay đổi từ repo FE riêng về web/ (tạo commit merge)
+	git subtree pull --prefix=web $(FE_REPO) main -m "chore(web): đồng bộ từ thht-27-fe"

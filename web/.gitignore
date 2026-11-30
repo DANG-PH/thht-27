@@ -1,0 +1,8 @@
+# Dùng khi thư mục này là repo FE riêng (thht-27-fe). Trong repo chính, .gitignore gốc cũng đã bỏ qua các mục này.
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+.env*.local
+.vercel/

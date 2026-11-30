@@ -1,0 +1,24 @@
+# CI của repo FE riêng (thht-27-fe): kiểm tra kiểu và build ở mỗi lần push / pull request.
+# Trong repo chính thht-27, file này nằm ở web/.github nên GitHub bỏ qua (repo chính có CI riêng ở .github/).
+# Deploy do Vercel tự làm khi push lên main.
+name: CI — thht-27-fe
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: https://thht27.dangpham.id.vn
