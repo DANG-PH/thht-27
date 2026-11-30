@@ -171,6 +171,28 @@ Channel của Go cũng là "hàng đợi" và nhiều goroutine đọc chung m�
 
 Đề bài yêu cầu trao đổi giữa **các thành phần độc lập** nên cần middleware. Trong demo, goroutine/channel chỉ dùng ở bên trong từng tiến trình (ví dụ Dashboard phát dữ liệu cho nhiều trình duyệt).
 
+
+### 2.10. Đối chiếu với Enterprise Integration Patterns
+
+Mỗi cơ chế trong demo ứng với một mẫu tích hợp có tên trong *Enterprise Integration Patterns* (Hohpe & Woolf):
+
+| Mẫu (EIP) | Ý nghĩa | Trong demo | Ca kiểm thử |
+|---|---|---|---|
+| Message Channel | Kênh logic; bên gửi và bên nhận chỉ biết kênh, không biết nhau | Queue `finance.work`, exchange `academic.events`, các queue `*.events` | Mọi ca |
+| Event Message | Thông điệp báo một việc đã xảy ra, bên nhận tự quyết định phản ứng | `student.enrolled`, `student.dropped` | Mọi ca |
+| Point-to-Point Channel | Mỗi thông điệp chỉ tới một bên nhận | `finance.work` | T1 |
+| Competing Consumers | Nhiều consumer cùng đọc một kênh để chia tải | W1, W2, W3 | T1, T9 |
+| Publish-Subscribe Channel | Mỗi bên đăng ký nhận một bản sao | Exchange topic + queue riêng mỗi ứng dụng | T4 |
+| Durable Subscriber | Subscriber vắng mặt không mất thông điệp | Queue riêng durable của Notification giữ thư khi tắt | T5 |
+| Selective Consumer / Message Filter | Chỉ nhận những thông điệp mình quan tâm | Binding `student.enrolled` của Game, `student.*`, `#` | T10 |
+| Guaranteed Delivery | Lưu bền để thông điệp không mất khi hệ thống lỗi | Queue durable, message persistent, publisher confirm | T7, T8 |
+| Invalid Message Channel | Thông điệp không đúng định dạng đưa sang kênh riêng | Sai hợp đồng → `academic.dead-letter` | T3 |
+| Dead Letter Channel | Thông điệp không xử lý được sau khi thử lại đưa sang kênh riêng | Lỗi lặp lại ở lần giao lại → `academic.dead-letter` | – |
+| Idempotent Receiver | Bên nhận bỏ qua thông điệp đã xử lý | `processed_events(event_id)` cùng transaction với hóa đơn | T11 |
+| Transactional Client (Transactional Outbox) | Gửi/nhận gắn với transaction của ứng dụng | Academic ghi lượt đăng ký + outbox trong một transaction; Finance chỉ ack sau khi commit | T11, T13 |
+
+Trong RabbitMQ, *Invalid Message Channel* và *Dead Letter Channel* dùng chung cơ chế dead-letter exchange; header `x-death` cho biết queue gốc và lý do.
+
 ---
 
 ## 3. Phân tích và thiết kế

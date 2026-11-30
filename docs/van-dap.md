@@ -28,6 +28,9 @@ T10: binding lấy từ broker (`rabbitmqctl list_bindings`), sau đó bảng `v
 **7. Event-driven integration giảm phụ thuộc ở những mặt nào, còn phụ thuộc gì?** [Đăng]
 Giảm: không biết danh sách bên nhận, không cần bên nhận đang chạy, không biết địa chỉ bên nhận. Còn: **định dạng thông điệp** (hợp đồng) và **broker** (phụ thuộc mới). → Báo cáo mục 6.7.
 
+**7b. Demo dùng những mẫu Enterprise Integration Patterns nào?** [Hùng, Đăng]
+Point-to-Point Channel + Competing Consumers (kịch bản i), Publish-Subscribe Channel + Durable Subscriber + Selective Consumer (kịch bản ii), Guaranteed Delivery, Invalid Message / Dead Letter Channel, Idempotent Receiver, Transactional Outbox. → Báo cáo mục 2.10 (có cột ca kiểm thử chứng minh từng mẫu).
+
 ---
 
 ## B. Độ tin cậy

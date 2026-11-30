@@ -43,6 +43,8 @@ KẾT LUẬN: ĐẠT – mỗi subscriber nhận đủ một bản sao của đ�
 --- Log khởi động của Game (queue mới tạo):
 [game] 12:23:24.640664 sẵn sàng – queue riêng "game.events" ← exchange "academic.events", binding "student.enrolled", ack thủ công [queue mới tạo: chỉ nhận sự kiện phát từ bây giờ]
 
---- Academic không đổi: các file Academic sửa lần cuối ở commit nào (Game thêm ở commit riêng):
-fa08662 fix: worker chết khi nhiều tiến trình cùng tạo CSDL SQLite; T1 bắt buộc đủ 3 worker
+--- Commit thêm Game chỉ thêm đúng file của Game, không đụng file nào của Academic:
 93c8fd2 feat: thêm Game subscriber (subscriber thứ tư) – không sửa Academic
+
+ cmd/game-sub/main.go | 27 +++++++++++++++++++++++++++
+ 1 file changed, 27 insertions(+)

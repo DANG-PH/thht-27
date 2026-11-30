@@ -446,9 +446,9 @@ rc=$?
 	echo "--- Log khởi động của Game (queue mới tạo):"
 	grep -h "queue riêng" "$RUN/game.out"
 	echo
-	echo "--- Academic không đổi: các file Academic sửa lần cuối ở commit nào (Game thêm ở commit riêng):"
-	git log --oneline -1 -- cmd/academic internal/academic 2>/dev/null || true
-	git log --oneline --diff-filter=A -1 -- cmd/game-sub 2>/dev/null || true
+	echo "--- Commit thêm Game chỉ thêm đúng file của Game, không đụng file nào của Academic:"
+	game_commit=$(git log --diff-filter=A --format=%h -1 -- cmd/game-sub 2>/dev/null)
+	[ -n "$game_commit" ] && git show --stat --format='%h %s' "$game_commit"
 } >>"$F" 2>&1
 bin/verify -scenario pubsub -run "$prev" 2>/dev/null | grep -Eq '^  game +0/0 ' || rc=1
 result T6 $rc "Thêm subscriber mới không sửa publisher; nhận sự kiện mới, không nhận sự kiện cũ (lần gửi $run)"
