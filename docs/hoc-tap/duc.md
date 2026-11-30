@@ -139,7 +139,24 @@ Theo [kich-ban-demo.md](../kich-ban-demo.md): Đức cầm chuột. Các thao t�
 
 ---
 
-## 7. Câu hỏi Đức cần trả lời được
+## 7. Việc Đức tự tay làm
+
+Để khi thầy hỏi "em làm gì trong dự án", Đức có phần của riêng mình – commit bằng tài khoản của Đức.
+
+**Việc 1 – Deploy Vercel** (mục 5). Xong khi: link `*.vercel.app` chạy, chấm "Trực tiếp" xanh, bấm Đăng ký thấy chấm chạy trên sơ đồ. Gửi link cho nhóm.
+
+**Việc 2 – Lọc nhật ký theo event ID hoặc tiến trình** (khoảng 1–2 giờ).
+
+- File: `components/EventFeed.tsx`. Hiện bảng lấy 80 dòng cuối: `records.slice(-80).reverse()`.
+- Thêm một ô nhập phía trên bảng (`useState` giữ chuỗi lọc; nhớ thêm `"use client";` ở đầu file vì có state).
+- Lọc `records` **trước** khi cắt 80 dòng: giữ dòng có `event_id`, `service` hoặc `instance` chứa chuỗi đã nhập (không phân biệt hoa thường).
+- Kiểu ô nhập: dùng lại class `field` có sẵn trong `globals.css`.
+- Xong khi: gõ `ev-` + 4 ký tự của một lần gửi → chỉ còn các dòng của lần gửi đó; gõ `W2` → chỉ dòng của worker W2; xóa ô → như cũ. `npm run typecheck` và `npm run build` không lỗi.
+- Commit vào `thht-27-fe` (GitHub Actions tự kiểm tra), báo Đăng chạy `make fe-pull`.
+
+Khi vấn đáp, kể được: dữ liệu bảng đến từ đâu (SSE → `useEventStream` → mảng `records`), vì sao phải lọc trước khi cắt 80 dòng.
+
+## 8. Câu hỏi Đức cần trả lời được
 
 1. Trang web có kết nối RabbitMQ không? Lấy dữ liệu từ đâu?
 2. Gói tin chạy trên sơ đồ có phải giả lập không?

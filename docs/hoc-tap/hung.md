@@ -155,7 +155,22 @@ Header cho POST: `Content-Type: application/json`. Mã **202 Accepted** nghĩa l
 
 ---
 
-## 6. Câu hỏi Hùng cần trả lời được
+## 6. Việc Hùng tự tay làm
+
+Để khi thầy hỏi "em làm gì trong dự án", Hùng có phần của riêng mình – commit bằng tài khoản của Hùng (nhờ Đăng thêm làm collaborator của repo `thht-27`).
+
+**Việc 1 – Chạy collection Postman.** Import `docs/postman/thht27.postman_collection.json` → *Run collection*. Xong khi: 13 request đều đạt; chụp ảnh màn hình kết quả, lưu vào `docs/images/postman-run.png`.
+
+**Việc 2 – Tự viết thêm 2 kiểm thử Postman** trong request "Số liệu queue, binding, outbox", tab *Scripts → Post-response*:
+
+- `finance.work` có đúng 3 consumer (3 Finance Worker đang chạy).
+- Mọi queue có tên kết thúc bằng `.events` đều có ít nhất 1 consumer (mọi subscriber đang online).
+
+Gợi ý: `const j = pm.response.json();` rồi tìm trong `j.queues` (mỗi phần tử có `name`, `consumers`); dùng `pm.test("…", () => pm.expect(…).to.eql(…))` giống các kiểm thử có sẵn. Thử lại: `pm2 stop thht27-W1` trên VPS (nhờ Đăng) → kiểm thử thứ nhất phải **không đạt**; bật lại → đạt. Export collection, ghi đè file cũ.
+
+**Việc 3 – Viết mục 5.4 trong báo cáo** "Kiểm thử thủ công bằng Postman và trang quản trị RabbitMQ" (nửa trang): ảnh chạy Postman, ảnh tab *Exchanges → academic.events → Bindings*, ảnh một thông điệp trong `academic.dead-letter` với header `x-death`; mỗi ảnh 2–3 câu nhận xét **bằng lời của Hùng**. Sau đó chạy `make pdf` (hoặc nhờ Đăng).
+
+## 7. Câu hỏi Hùng cần trả lời được
 
 1. Message Queue và Pub/Sub khác nhau thế nào? Chứng minh bằng ca nào?
 2. Durable và persistent khác nhau thế nào?
