@@ -1,27 +1,21 @@
 // Package sqlite cài đặt finance.Repository bằng SQLite – CSDL riêng của Finance.
 //
 // Vì sao SQLite: một file, không cần chạy thêm máy chủ CSDL (VPS dùng chung RAM), vẫn có transaction
-// và ràng buộc khóa chính – đủ để minh họa chống xử lý trùng. Thư viện modernc.org/sqlite viết thuần Go
-// nên vẫn build tĩnh được (CGO_ENABLED=0) cho VPS.
+// và ràng buộc khóa chính – đủ để minh họa chống xử lý trùng. Đổi sang PostgreSQL/MySQL chỉ cần viết
+// package khác cài đặt finance.Repository; nghiệp vụ không đổi.
 //
-// Ba tiến trình W1, W2, W3 cùng ghi một file: chế độ WAL cho phép đọc song song, busy_timeout cho
-// tiến trình đến sau chờ khóa ghi thay vì báo lỗi ngay, _txlock=immediate lấy khóa ghi ngay khi
-// bắt đầu transaction nên hai worker không thể cùng lúc kiểm tra "chưa có" rồi cùng ghi.
+// Ba tiến trình W1, W2, W3 cùng ghi một file – cấu hình khóa và WAL ở internal/infra/sqlitedb.
 package sqlite
 
 import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
-	_ "modernc.org/sqlite" // đăng ký driver "sqlite" cho database/sql
-
 	"nmtht/chude07/internal/finance"
+	"nmtht/chude07/internal/infra/sqlitedb"
 )
 
 const schema = `
@@ -56,20 +50,9 @@ var _ finance.Repository = (*Repository)(nil)
 
 // Open mở (hoặc tạo) file CSDL và tạo bảng nếu chưa có.
 func Open(path string) (*Repository, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return nil, fmt.Errorf("tạo thư mục CSDL: %w", err)
-	}
-	dsn := "file:" + path + "?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_txlock=immediate"
-	db, err := sql.Open("sqlite", dsn)
+	db, err := sqlitedb.Open(path, schema)
 	if err != nil {
-		return nil, fmt.Errorf("mở CSDL %s: %w", path, err)
-	}
-	// Một kết nối mỗi tiến trình: SQLite chỉ cho một bên ghi tại một thời điểm,
-	// nhiều kết nối trong cùng tiến trình chỉ làm tăng tranh chấp khóa.
-	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("tạo bảng: %w", err)
+		return nil, err
 	}
 	return &Repository{db: db}, nil
 }

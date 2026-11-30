@@ -169,9 +169,13 @@ F=$EVID/T1-chia-tai.txt
 header "$F" "T1 – Một queue finance.work, ba Finance Worker, 12 sự kiện"
 for w in W1 W2 W3; do start "$w" bin/finance-worker -id "$w" -delay 300ms; done
 wait_consumers finance.work 3
+ready=$?
 run=$(send -mode work)
 wait_verify work "$run" 30 "$F"
-result T1 $? "Một queue, 3 worker: mỗi sự kiện đúng một worker xử lý (lần gửi $run)"
+rc=$?
+# Phải đủ CẢ BA worker cùng nhận việc (không chỉ "không trùng").
+[ $ready -eq 0 ] && [ "$(grep -cE '^  W[123] +[1-9]' "$F")" = 3 ] || rc=1
+result T1 $rc "Một queue, 3 worker cùng chia tải: mỗi sự kiện đúng một worker xử lý (lần gửi $run)"
 stop W1 W2 W3
 
 # ---------------------------------------------------------------------------

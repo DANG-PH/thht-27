@@ -101,3 +101,30 @@ func TestDroppedIsNotInvoiced(t *testing.T) {
 		t.Fatal("student.dropped không được lập hóa đơn")
 	}
 }
+
+// Ba worker khởi động CÙNG LÚC trên một file CSDL chưa tồn tại (như W1–W3 lúc bật demo):
+// tất cả phải mở được, không tiến trình nào chết vì "database is locked".
+func TestConcurrentOpenOnFreshDB(t *testing.T) {
+	for round := 0; round < 20; round++ {
+		path := filepath.Join(t.TempDir(), "finance.db")
+		var wg sync.WaitGroup
+		errs := make(chan error, 6)
+		for i := 0; i < 6; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				repo, err := Open(path)
+				if err != nil {
+					errs <- err
+					return
+				}
+				repo.Close()
+			}()
+		}
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			t.Fatalf("vòng %d: mở CSDL đồng thời bị lỗi: %v", round, err)
+		}
+	}
+}

@@ -75,7 +75,7 @@ function layoutWork(workers: string[]): Layout {
 }
 
 function layoutPubSub(subs: string[]): Layout {
-  const rowH = 96;
+  const rowH = 100;
   const H = Math.max(440, subs.length * rowH + 110);
   const top = 16;
   const mid = top + (subs.length * rowH) / 2 - 8;
@@ -87,8 +87,8 @@ function layoutPubSub(subs: string[]): Layout {
     dlq: { x: 224, y: H - 68, w: 220, h: 52 },
     consumers: subs.map((name, i) => ({
       name,
-      queue: { x: 470, y: top + i * rowH, w: 262, h: 80 },
-      box: { x: 768, y: top + i * rowH, w: 212, h: 80 },
+      queue: { x: 458, y: top + i * rowH, w: 284, h: 86 },
+      box: { x: 768, y: top + i * rowH, w: 212, h: 86 },
     })),
   };
 }
@@ -275,8 +275,8 @@ export function FlowDiagram({
           if (scenario === "work") {
             const seq = holding ? seqOf(holding) : "";
             return (
-              <NodeBox key={c.name} box={c.box} kind="consumer" title={`Finance Worker ${c.name}`}
-                tag={lost ? "CHẾT?" : busy ? "ĐANG XỬ LÝ" : "WORKER"}
+              <NodeBox key={c.name} box={c.box} kind="consumer" title={`Worker ${c.name}`}
+                tag={lost ? "CHẾT?" : busy ? "ĐANG XỬ LÝ" : "FINANCE"}
                 sub={lost ? `#${seq} đã chuyển cho ${takenBy}` : busy ? `đang giữ #${seq} (chưa ack)` : "đọc chung finance.work"}
                 state={lost ? "off" : busy ? "busy" : undefined}>
                 <tspan className="node-big">{stats.done.get(c.name) ?? 0}</tspan>
@@ -292,7 +292,7 @@ export function FlowDiagram({
             <g key={c.name}>
               <QueueBox box={c.queue!} name={queueName} q={q} keys={keysOf(queueName)} />
               <NodeBox box={c.box} kind="consumer" title={SUB_LABEL[c.name] ?? c.name}
-                tag={off ? "ĐANG TẮT" : "SUBSCRIBER"} sub={SUB_ROLE[c.name] ?? "subscriber"}
+                tag={off ? "ĐANG TẮT" : undefined} sub={`subscriber · ${SUB_ROLE[c.name] ?? c.name}`}
                 state={off ? "off" : busy ? "busy" : undefined}>
                 <tspan className="node-big">{stats.done.get(c.name) ?? 0}</tspan>
                 <tspan className="node-dim"> đã xử lý</tspan>
@@ -366,7 +366,7 @@ function NodeBox({
           {sub}
         </text>
       )}
-      <text x={16} y={compact ? 40 : box.h - 15} className="node-line">
+      <text x={16} y={compact ? 40 : box.h - 13} className="node-line">
         {children}
       </text>
     </g>
@@ -423,9 +423,9 @@ function QueueBox({
         </text>
       )}
       {cells.map((c, i) => (
-        <rect key={i} x={16 + i * (slotW + 4)} y={big ? 62 : 36} width={slotW} height={big ? 24 : 13} rx={3} className={`slot slot-${c}`} />
+        <rect key={i} x={16 + i * (slotW + 4)} y={big ? 62 : 38} width={slotW} height={big ? 24 : 14} rx={3} className={`slot slot-${c}`} />
       ))}
-      <text x={16} y={box.h - (big ? 16 : 11)} className="node-line">
+      <text x={16} y={box.h - (big ? 16 : 13)} className="node-line">
         <tspan className="node-dim">Ready </tspan>
         <tspan className="node-strong">{ready}</tspan>
         <tspan className="node-dim"> · Unacked </tspan>

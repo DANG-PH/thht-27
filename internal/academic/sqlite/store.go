@@ -1,20 +1,17 @@
 // Package sqlite cài đặt academic.Store bằng SQLite – CSDL riêng của Academic (lượt đăng ký + outbox).
 //
-// Cùng cách cấu hình với finance/sqlite: WAL, busy_timeout, _txlock=immediate (lấy khóa ghi ngay
-// khi bắt đầu transaction để hai tiến trình không cùng "thuê" một thông điệp).
+// Cấu hình khóa ở internal/infra/sqlitedb (_txlock=immediate: lấy khóa ghi ngay khi bắt đầu
+// transaction để hai tiến trình Academic không cùng "thuê" một thông điệp outbox).
 package sqlite
 
 import (
 	"context"
 	"database/sql"
 	"fmt"
-	"os"
-	"path/filepath"
 	"time"
 
-	_ "modernc.org/sqlite"
-
 	"nmtht/chude07/internal/academic"
+	"nmtht/chude07/internal/infra/sqlitedb"
 )
 
 const schema = `
@@ -53,17 +50,9 @@ type Store struct {
 var _ academic.Store = (*Store)(nil)
 
 func Open(path string) (*Store, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return nil, fmt.Errorf("tạo thư mục CSDL: %w", err)
-	}
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_txlock=immediate")
+	db, err := sqlitedb.Open(path, schema)
 	if err != nil {
-		return nil, fmt.Errorf("mở CSDL %s: %w", path, err)
-	}
-	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("tạo bảng: %w", err)
+		return nil, err
 	}
 	return &Store{db: db}, nil
 }

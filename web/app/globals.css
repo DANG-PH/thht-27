@@ -1043,6 +1043,7 @@ h1 {
 .price {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .course-actions {
@@ -1154,8 +1155,9 @@ h1 {
 }
 
 .kpi-value.money {
-  font-size: 15px;
-  line-height: 1.9;
+  font-size: 14.5px;
+  line-height: 2;
+  white-space: nowrap;
 }
 
 /* Hóa đơn */
@@ -1207,6 +1209,7 @@ h1 {
 .invoice-amount {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .invoice.cancelled .invoice-amount,
