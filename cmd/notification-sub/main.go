@@ -1,29 +1,47 @@
 // Notification – subscriber của kịch bản (ii).
 //
-// Gửi thông báo xác nhận đăng ký cho sinh viên. Việc gửi được giả lập bằng cách in ra màn hình.
+// Gửi thông báo cho sinh viên khi đăng ký hoặc hủy học phần. Việc gửi được giả lập bằng cách in ra màn hình.
 package main
 
 import (
+	"context"
 	"flag"
 	"log"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
-	"nmtht/chude07/internal/consumer"
+	"nmtht/chude07/internal/config"
 	"nmtht/chude07/internal/event"
+	"nmtht/chude07/internal/transport/consumer"
 )
 
 func main() {
 	delay := flag.Duration("delay", 300*time.Millisecond, "thời gian giả lập gửi một thông báo")
 	flag.Parse()
 
-	err := consumer.Run(consumer.Options{
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatal(err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	err = consumer.Run(ctx, consumer.Options{
+		URL:        cfg.AMQPURL,
+		LogDir:     cfg.LogDir,
 		Service:    "notification",
 		Queue:      "notification.events", // queue riêng của Notification
-		BindingKey: event.TypeStudentEnrolled,
-	}, func(ev event.StudentEnrolled) error {
+		BindingKey: "student.*",           // báo cả khi đăng ký lẫn khi hủy
+	}, func(ev event.Event) error {
 		time.Sleep(*delay)
-		log.Printf("  [thông báo giả lập] tới %s (%s): đăng ký %s – %s thành công, %d tín chỉ",
-			ev.FullName, ev.StudentID, ev.CourseID, ev.CourseName, ev.Credits)
+		action := "đăng ký"
+		if !ev.Enrolled() {
+			action = "hủy đăng ký"
+		}
+		log.Printf("  [thông báo giả lập] tới %s (%s): %s %s – %s thành công",
+			ev.FullName, ev.StudentID, action, ev.CourseID, ev.CourseName)
 		return nil
 	})
 	if err != nil {

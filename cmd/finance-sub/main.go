@@ -1,26 +1,45 @@
 // Finance – subscriber của kịch bản (ii).
 //
-// ĐÂY LÀ MẪU để viết Notification, Analytics và subscriber mới:
-// chép cả thư mục này sang cmd/<tên-mới>, rồi sửa 3 chỗ có ghi "ĐỔI".
+// ĐÂY LÀ MẪU để viết subscriber mới: chép thư mục này sang cmd/<tên-mới>, rồi sửa các chỗ có ghi "ĐỔI".
+// Không cần sửa Academic: subscriber tự tạo queue riêng và tự đăng ký (bind) vào exchange.
 package main
 
 import (
+	"context"
 	"log"
+	"os"
+	"os/signal"
+	"syscall"
 
-	"nmtht/chude07/internal/consumer"
+	"nmtht/chude07/internal/config"
 	"nmtht/chude07/internal/event"
+	"nmtht/chude07/internal/transport/consumer"
 	"nmtht/chude07/internal/tuition"
 )
 
 func main() {
-	err := consumer.Run(consumer.Options{
-		Service:    "finance",                 // ĐỔI: tên ứng dụng
-		Queue:      "finance.events",          // ĐỔI: mỗi subscriber một queue riêng
-		BindingKey: event.TypeStudentEnrolled, // đăng ký nhận sự kiện student.enrolled
-	}, func(ev event.StudentEnrolled) error {
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatal(err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	err = consumer.Run(ctx, consumer.Options{
+		URL:        cfg.AMQPURL,
+		LogDir:     cfg.LogDir,
+		Service:    "finance",        // ĐỔI: tên ứng dụng
+		Queue:      "finance.events", // ĐỔI: mỗi subscriber một queue riêng
+		BindingKey: "student.*",      // ĐỔI: mẫu sự kiện muốn nhận – ở đây cả đăng ký lẫn hủy
+	}, func(ev event.Event) error {
 		// ĐỔI: nghiệp vụ của ứng dụng. Trả về nil = xử lý xong, thông điệp được ack.
-		log.Printf("  ghi nhận nghĩa vụ học phí: SV %s – %s, %d TC = %d đ",
-			ev.StudentID, ev.CourseID, ev.Credits, tuition.Fee(ev.Credits))
+		if ev.Enrolled() {
+			log.Printf("  ghi nhận nghĩa vụ học phí: SV %s – %s, %d TC = %d đ",
+				ev.StudentID, ev.CourseID, ev.Credits, tuition.Fee(ev.Credits))
+		} else {
+			log.Printf("  hủy nghĩa vụ học phí: SV %s – %s, hoàn %d đ",
+				ev.StudentID, ev.CourseID, tuition.Fee(ev.Credits))
+		}
 		return nil
 	})
 	if err != nil {

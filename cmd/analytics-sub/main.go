@@ -1,44 +1,68 @@
 // Analytics – subscriber của kịch bản (ii).
 //
-// Thống kê số lượt đăng ký và tổng tín chỉ theo học phần. Số liệu giữ trong bộ nhớ:
-// đây là dữ liệu dẫn xuất từ luồng sự kiện, khởi động lại thì đếm lại từ các sự kiện nhận sau đó.
+// Thống kê số lượt đăng ký, hủy và tổng tín chỉ theo học phần. Analytics đăng ký mẫu "#" – nhận MỌI
+// sự kiện trên exchange, kể cả loại sự kiện mới sau này (Academic thêm sự kiện thì Analytics tự có dữ liệu).
+//
+// Số liệu giữ trong bộ nhớ: đây là dữ liệu dẫn xuất từ luồng sự kiện, khởi động lại thì đếm lại
+// từ các sự kiện nhận sau đó.
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"os"
+	"os/signal"
 	"sort"
+	"syscall"
 	"text/tabwriter"
 
-	"nmtht/chude07/internal/consumer"
+	"nmtht/chude07/internal/config"
 	"nmtht/chude07/internal/event"
+	"nmtht/chude07/internal/transport/consumer"
 )
 
 type courseStat struct {
 	name    string
-	count   int
+	count   int // số sinh viên đang đăng ký (đăng ký − hủy)
+	dropped int
 	credits int
 }
 
 func main() {
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatal(err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	stats := map[string]*courseStat{}
 	total := 0
 
-	err := consumer.Run(consumer.Options{
+	err = consumer.Run(ctx, consumer.Options{
+		URL:        cfg.AMQPURL,
+		LogDir:     cfg.LogDir,
 		Service:    "analytics",
 		Queue:      "analytics.events", // queue riêng của Analytics
-		BindingKey: event.TypeStudentEnrolled,
-	}, func(ev event.StudentEnrolled) error {
+		BindingKey: "#",                // nhận mọi sự kiện
+	}, func(ev event.Event) error {
 		s, ok := stats[ev.CourseID]
 		if !ok {
 			s = &courseStat{name: ev.CourseName}
 			stats[ev.CourseID] = s
 		}
-		s.count++
-		s.credits += ev.Credits
-		total++
-		log.Printf("  thống kê: %s có %d lượt (%d TC) | tổng %d lượt", ev.CourseID, s.count, s.credits, total)
+		if ev.Enrolled() {
+			s.count++
+			s.credits += ev.Credits
+			total++
+		} else {
+			s.count--
+			s.dropped++
+			s.credits -= ev.Credits
+			total--
+		}
+		log.Printf("  thống kê: %s còn %d SV (%d TC, %d lượt hủy) | tổng %d", ev.CourseID, s.count, s.credits, s.dropped, total)
 		return nil
 	})
 
@@ -56,12 +80,12 @@ func printSummary(stats map[string]*courseStat, total int) {
 	}
 	sort.Strings(ids)
 
-	fmt.Printf("\nTHỐNG KÊ ĐĂNG KÝ (tổng %d lượt)\n", total)
+	fmt.Printf("\nTHỐNG KÊ ĐĂNG KÝ (đang đăng ký: %d)\n", total)
 	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "HỌC PHẦN\tTÊN\tSỐ LƯỢT\tTỔNG TÍN CHỈ")
+	fmt.Fprintln(tw, "HỌC PHẦN\tTÊN\tĐANG ĐĂNG KÝ\tLƯỢT HỦY\tTỔNG TÍN CHỈ")
 	for _, id := range ids {
 		s := stats[id]
-		fmt.Fprintf(tw, "%s\t%s\t%d\t%d\n", id, s.name, s.count, s.credits)
+		fmt.Fprintf(tw, "%s\t%s\t%d\t%d\t%d\n", id, s.name, s.count, s.dropped, s.credits)
 	}
 	tw.Flush()
 }

@@ -20,9 +20,11 @@ import (
 	"sync"
 	"time"
 
+	amqp "github.com/rabbitmq/amqp091-go"
+
 	"nmtht/chude07/internal/event"
 	"nmtht/chude07/internal/evidence"
-	"nmtht/chude07/internal/mq"
+	"nmtht/chude07/internal/infra/rabbitmq"
 	"nmtht/chude07/internal/tuition"
 )
 
@@ -41,6 +43,7 @@ type Enrollment struct {
 // Request mô tả một lần gửi.
 type Request struct {
 	Mode     string        `json:"mode"` // "work" = kịch bản (i), "pubsub" = kịch bản (ii)
+	Type     string        `json:"type"` // "enrolled" (mặc định) hoặc "dropped" (chỉ kịch bản ii)
 	N        int           `json:"n"`    // số sự kiện; 0 = gửi hết dữ liệu giả lập
 	Bad      bool          `json:"bad"`  // gửi thêm 1 thông điệp sai hợp đồng
 	Interval time.Duration `json:"-"`    // nghỉ giữa 2 lần gửi (chỉ dùng ở dòng lệnh)
@@ -97,10 +100,10 @@ type Result struct {
 	EventIDs []string `json:"event_ids"`
 }
 
-// Sender phát sự kiện qua một channel AMQP có bật publisher confirm.
+// Sender phát sự kiện qua RabbitMQ (publisher confirm, tự kết nối lại).
 type Sender struct {
 	mu    sync.Mutex // gửi tuần tự trên một channel, kể cả khi nhiều yêu cầu HTTP tới cùng lúc
-	pub   *mq.Publisher
+	pub   *rabbitmq.Publisher
 	evlog *evidence.Log
 	rows  []Enrollment
 	next  int // dòng dữ liệu tiếp theo: mỗi lần gửi lấy các sinh viên kế tiếp
@@ -110,7 +113,7 @@ type Sender struct {
 	courses  map[string]Course
 }
 
-func NewSender(pub *mq.Publisher, evlog *evidence.Log, rows []Enrollment) (*Sender, error) {
+func NewSender(pub *rabbitmq.Publisher, evlog *evidence.Log, rows []Enrollment) (*Sender, error) {
 	if len(rows) == 0 {
 		return nil, errors.New("không có dữ liệu giả lập")
 	}
@@ -128,29 +131,32 @@ func NewSender(pub *mq.Publisher, evlog *evidence.Log, rows []Enrollment) (*Send
 // Catalog trả về danh mục sinh viên và học phần (chỉ đọc).
 func (s *Sender) Catalog() Catalog { return s.catalog }
 
-// Send phát req.N sự kiện student.enrolled theo kịch bản req.Mode.
+// Send phát req.N sự kiện (student.enrolled hoặc student.dropped) theo kịch bản req.Mode.
 // Nếu lỗi giữa chừng, Result vẫn chứa các sự kiện đã gửi thành công trước đó.
 func (s *Sender) Send(ctx context.Context, req Request) (Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	var exchange, routingKey, target string
-	var err error
-	switch req.Mode {
-	case evidence.ScenarioWork:
-		// Default exchange: routing key chính là tên queue đích.
-		exchange, routingKey, target = "", mq.WorkQueue, "queue "+mq.WorkQueue
-		// Khai báo queue trước khi gửi: worker chưa bật thì thông điệp vẫn nằm chờ trong queue.
-		err = mq.DeclareQueue(s.pub.Channel(), mq.WorkQueue)
-	case evidence.ScenarioPubSub:
-		exchange, routingKey = mq.EventsExchange, event.TypeStudentEnrolled
-		target = "exchange " + mq.EventsExchange + " (routing key " + routingKey + ")"
-		// Chỉ khai báo exchange. Queue của từng subscriber do subscriber tự tạo.
-		err = mq.DeclareEventsExchange(s.pub.Channel())
-	default:
-		return Result{}, fmt.Errorf("%w: mode phải là %q hoặc %q", ErrInvalidRequest, evidence.ScenarioWork, evidence.ScenarioPubSub)
-	}
+	evType, err := eventType(req)
 	if err != nil {
+		return Result{}, err
+	}
+
+	var exchange, routingKey, target string
+	var declare func(ch *amqp.Channel) error
+	if req.Mode == evidence.ScenarioWork {
+		// Default exchange: routing key chính là tên queue đích.
+		exchange, routingKey, target = "", rabbitmq.WorkQueue, "queue "+rabbitmq.WorkQueue
+		// Khai báo queue trước khi gửi: worker chưa bật thì thông điệp vẫn nằm chờ trong queue.
+		declare = func(ch *amqp.Channel) error { return rabbitmq.DeclareQueue(ch, rabbitmq.WorkQueue) }
+	} else {
+		// Routing key = tên sự kiện. Exchange topic so khớp key này với binding của từng subscriber.
+		exchange, routingKey = rabbitmq.EventsExchange, evType
+		target = "exchange " + rabbitmq.EventsExchange + " (routing key " + routingKey + ")"
+		// Chỉ khai báo exchange. Queue của từng subscriber do subscriber tự tạo.
+		declare = rabbitmq.DeclareEventsExchange
+	}
+	if err := s.pub.Do(declare); err != nil {
 		return Result{}, err
 	}
 
@@ -185,27 +191,28 @@ func (s *Sender) Send(ctx context.Context, req Request) (Result, error) {
 	log.Printf("lần gửi %s: %d sự kiện → %s", res.Run, len(batch), target)
 
 	for i, row := range batch {
-		ev := event.StudentEnrolled{
-			EventID:    fmt.Sprintf("ev-%s-%03d", res.Run, i+1),
-			EventType:  event.TypeStudentEnrolled,
-			OccurredAt: time.Now().UTC(),
-			StudentID:  row.StudentID,
-			FullName:   row.FullName,
-			CourseID:   row.CourseID,
-			CourseName: row.CourseName,
-			Credits:    row.Credits,
-			Semester:   row.Semester,
+		ev := event.Event{
+			EventID:       fmt.Sprintf("ev-%s-%03d", res.Run, i+1),
+			EventType:     evType,
+			SchemaVersion: event.SchemaVersion,
+			OccurredAt:    time.Now().UTC(),
+			StudentID:     row.StudentID,
+			FullName:      row.FullName,
+			CourseID:      row.CourseID,
+			CourseName:    row.CourseName,
+			Credits:       row.Credits,
+			Semester:      row.Semester,
 		}
 		body, err := json.Marshal(ev)
 		if err != nil {
 			return res, err
 		}
-		rec := evidence.Record{EventID: ev.EventID, StudentID: ev.StudentID, CourseID: ev.CourseID}
+		rec := evidence.Record{EventID: ev.EventID, EventType: evType, StudentID: ev.StudentID, CourseID: ev.CourseID}
 		if err := s.publish(ctx, req.Mode, exchange, routingKey, body, rec); err != nil {
 			return res, err
 		}
 		res.EventIDs = append(res.EventIDs, ev.EventID)
-		log.Printf("↑ %s  SV %s  %s (%d TC) – broker đã xác nhận", ev.EventID, ev.StudentID, ev.CourseID, ev.Credits)
+		log.Printf("↑ %s  %s  SV %s  %s (%d TC) – broker đã xác nhận", ev.EventID, evType, ev.StudentID, ev.CourseID, ev.Credits)
 
 		if req.Interval > 0 && i < len(batch)-1 {
 			select {
@@ -219,8 +226,8 @@ func (s *Sender) Send(ctx context.Context, req Request) (Result, error) {
 	if req.Bad || req.BadOnly {
 		id := fmt.Sprintf("ev-%s-bad", res.Run)
 		// Thiếu student_id, course_id và số tín chỉ âm: vi phạm hợp đồng thông điệp.
-		body := []byte(fmt.Sprintf(`{"event_id":%q,"event_type":%q,"credits":-1}`, id, event.TypeStudentEnrolled))
-		if err := s.publish(ctx, req.Mode, exchange, routingKey, body, evidence.Record{EventID: id, Note: evidence.NoteMalformed}); err != nil {
+		body := []byte(fmt.Sprintf(`{"event_id":%q,"event_type":%q,"credits":-1}`, id, evType))
+		if err := s.publish(ctx, req.Mode, exchange, routingKey, body, evidence.Record{EventID: id, EventType: evType, Note: evidence.NoteMalformed}); err != nil {
 			return res, err
 		}
 		res.EventIDs = append(res.EventIDs, id)
@@ -231,7 +238,7 @@ func (s *Sender) Send(ctx context.Context, req Request) (Result, error) {
 
 // publish gửi một thông điệp, chờ broker xác nhận, rồi mới ghi bản ghi "published".
 func (s *Sender) publish(ctx context.Context, mode, exchange, routingKey string, body []byte, rec evidence.Record) error {
-	if err := s.pub.Publish(ctx, exchange, routingKey, event.TypeStudentEnrolled, rec.EventID, body); err != nil {
+	if err := s.pub.Publish(ctx, exchange, routingKey, rec.EventType, rec.EventID, body); err != nil {
 		return fmt.Errorf("gửi %s thất bại: %w", rec.EventID, err)
 	}
 	rec.Service, rec.Instance, rec.Scenario, rec.Status = "academic", "academic", mode, evidence.Published
@@ -268,6 +275,26 @@ func LoadEnrollments(path string) ([]Enrollment, error) {
 		})
 	}
 	return out, nil
+}
+
+// eventType kiểm tra mode/type của yêu cầu và trả về tên sự kiện sẽ phát.
+func eventType(req Request) (string, error) {
+	if req.Mode != evidence.ScenarioWork && req.Mode != evidence.ScenarioPubSub {
+		return "", fmt.Errorf("%w: mode phải là %q hoặc %q", ErrInvalidRequest, evidence.ScenarioWork, evidence.ScenarioPubSub)
+	}
+	switch req.Type {
+	case "", "enrolled", event.TypeStudentEnrolled:
+		return event.TypeStudentEnrolled, nil
+	case "dropped", event.TypeStudentDropped:
+		// Kịch bản (i) là hàng đợi việc "lập hóa đơn" của riêng Finance; sự kiện hủy chỉ có ý nghĩa
+		// ở kịch bản (ii), nơi mỗi subscriber tự quyết định có đăng ký nhận nó hay không.
+		if req.Mode != evidence.ScenarioPubSub {
+			return "", fmt.Errorf("%w: sự kiện hủy (dropped) chỉ dùng ở kịch bản pubsub", ErrInvalidRequest)
+		}
+		return event.TypeStudentDropped, nil
+	default:
+		return "", fmt.Errorf("%w: type phải là \"enrolled\" hoặc \"dropped\"", ErrInvalidRequest)
+	}
 }
 
 // newRunID tạo mã 4 ký tự hex cho mỗi lần gửi, ghép vào event ID: ev-<run>-<số thứ tự>.

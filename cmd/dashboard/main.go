@@ -1,7 +1,7 @@
 // Dashboard – dịch vụ CHỈ ĐỌC phục vụ trang web demo.
 //
-//	GET  /api/stream   Server-Sent Events: lịch sử + bản ghi mới từ logs/*.jsonl, số liệu queue mỗi giây
-//	GET  /api/queues   số liệu queue hiện tại (JSON)
+//	GET  /api/stream   Server-Sent Events: lịch sử + bản ghi mới từ logs/*.jsonl, số liệu queue và binding mỗi giây
+//	GET  /api/queues   số liệu queue và binding hiện tại (JSON)
 //	POST /api/send     chuyển tiếp yêu cầu gửi sang Academic (Academic chạy với -serve)
 //
 // Dashboard không publish hay consume thông điệp nào: nó đọc file log mà các service vốn đã ghi
@@ -25,25 +25,21 @@ import (
 	"syscall"
 	"time"
 
-	"nmtht/chude07/internal/evidence"
+	"nmtht/chude07/internal/config"
 )
 
-func envOr(key, def string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return def
-}
-
 func main() {
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatal(err)
+	}
 	addr := flag.String("addr", "127.0.0.1:8080", "địa chỉ lắng nghe")
-	academicURL := flag.String("academic", envOr("ACADEMIC_URL", "http://127.0.0.1:8081"), "địa chỉ Academic (chạy với -serve)")
-	mgmtURL := flag.String("mgmt", envOr("MGMT_URL", "http://127.0.0.1:15672"), "địa chỉ RabbitMQ Management API")
+	academicURL := flag.String("academic", "http://127.0.0.1:8081", "địa chỉ Academic (chạy với -serve)")
+	mgmtURL := flag.String("mgmt", cfg.Mgmt.URL, "địa chỉ RabbitMQ Management API")
 	allowOrigin := flag.String("allow-origin", "*", "giá trị header Access-Control-Allow-Origin cho trang web")
 	maxN := flag.Int("max-n", 200, "số sự kiện tối đa cho mỗi lần gửi từ trang web")
 	perMinute := flag.Int("send-per-minute", 0, "số lần gửi tối đa mỗi phút cho toàn trang (0 = không giới hạn); bật khi trang công khai")
 	flag.Parse()
-	mgmtUser, mgmtPass := envOr("MGMT_USER", "demo"), envOr("MGMT_PASS", "demo")
 
 	log.SetFlags(log.Ltime | log.Lmicroseconds)
 	log.SetPrefix("[dashboard] ")
@@ -52,8 +48,8 @@ func main() {
 	defer stop()
 
 	h := newHub()
-	go runTailer(ctx, evidence.Dir(), h)
-	go runQueuePoller(ctx, h, *mgmtURL, mgmtUser, mgmtPass)
+	go runTailer(ctx, cfg.LogDir, h)
+	go runQueuePoller(ctx, h, *mgmtURL, cfg.Mgmt.User, cfg.Mgmt.Pass)
 
 	s := &server{
 		hub:         h,
@@ -86,7 +82,7 @@ func main() {
 	}()
 
 	log.Printf("đang chạy tại http://%s (đọc %s/, Academic %s, Management API %s)",
-		*addr, evidence.Dir(), s.academicURL, *mgmtURL)
+		*addr, cfg.LogDir, s.academicURL, *mgmtURL)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}

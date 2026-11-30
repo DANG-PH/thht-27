@@ -24,6 +24,8 @@ const (
 	Rejected     Status = "rejected"      // sai hợp đồng → dead-letter queue
 	Requeued     Status = "requeued"      // lỗi xử lý lần đầu → trả lại queue để thử lại
 	DeadLettered Status = "dead-lettered" // lỗi xử lý lặp lại → dead-letter queue
+	Duplicate    Status = "duplicate"     // sự kiện đã được xử lý trước đó (idempotent consumer) → bỏ qua, ack
+	Subscribed   Status = "subscribed"    // consumer bắt đầu đọc queue (kèm binding key ở kịch bản ii)
 )
 
 const (
@@ -40,19 +42,17 @@ type Record struct {
 	Scenario    string    `json:"scenario"`
 	Queue       string    `json:"queue,omitempty"`
 	EventID     string    `json:"event_id"`
+	EventType   string    `json:"event_type,omitempty"` // student.enrolled, student.dropped
 	Status      Status    `json:"status"`
 	Redelivered bool      `json:"redelivered,omitempty"` // RabbitMQ giao lại (lần trước chưa được ack)
 	Note        string    `json:"note,omitempty"`
 	StudentID   string    `json:"student_id,omitempty"` // để trang web hiển thị; rỗng nếu thông điệp hỏng
 	CourseID    string    `json:"course_id,omitempty"`
-}
 
-// Dir là thư mục chứa log, đổi bằng biến môi trường LOG_DIR.
-func Dir() string {
-	if d := os.Getenv("LOG_DIR"); d != "" {
-		return d
-	}
-	return "logs"
+	// Chỉ có ở bản ghi "subscribed": mẫu binding consumer đăng ký, và queue có phải vừa được tạo mới
+	// hay không (subscriber tham gia lần đầu → chỉ nhận sự kiện phát SAU thời điểm này).
+	Binding  string `json:"binding,omitempty"`
+	NewQueue bool   `json:"new_queue,omitempty"`
 }
 
 type Log struct {
@@ -60,12 +60,13 @@ type Log struct {
 	f  *os.File
 }
 
-// Open mở (hoặc tạo) file logs/<name>.jsonl ở chế độ ghi nối tiếp.
-func Open(name string) (*Log, error) {
-	if err := os.MkdirAll(Dir(), 0o755); err != nil {
+// Open mở (hoặc tạo) file <dir>/<name>.jsonl ở chế độ ghi nối tiếp.
+// Mỗi tiến trình một file riêng nên không bao giờ có hai tiến trình cùng ghi một file.
+func Open(dir, name string) (*Log, error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, fmt.Errorf("tạo thư mục log: %w", err)
 	}
-	f, err := os.OpenFile(filepath.Join(Dir(), name+".jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(filepath.Join(dir, name+".jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return nil, fmt.Errorf("mở file log: %w", err)
 	}
