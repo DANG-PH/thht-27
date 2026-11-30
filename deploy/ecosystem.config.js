@@ -1,4 +1,5 @@
 // Cấu hình pm2 trên VPS: 9 tiến trình Go + web Next.js, cùng namespace "thht27".
+// Web ra Internet qua nginx: https://thht27.dangpham.id.vn → 127.0.0.1:3027.
 //
 //   pm2 startOrReload deploy/ecosystem.config.js --update-env   khởi động / cập nhật
 //   pm2 ls --namespace thht27                                     xem trạng thái
@@ -35,6 +36,8 @@ const common = {
   MGMT_USER: user,
   MGMT_PASS: pass,
   LOG_DIR: path.join(root, "logs"),
+  // CSDL SQLite của Finance (hóa đơn + bảng chống trùng), dùng chung cho W1–W3.
+  FINANCE_DB: path.join(root, "state", "finance.db"),
 };
 
 // Một chương trình Go đã build sẵn trong bin/. pm2 tự chạy lại khi tiến trình chết
@@ -77,7 +80,8 @@ module.exports = {
       env: {
         NODE_ENV: "production",
         PORT: env.WEB_PORT || "3027",
-        HOSTNAME: env.WEB_HOST || "0.0.0.0",
+        // Mặc định chỉ nghe trong máy: ra Internet qua nginx (https://thht27.dangpham.id.vn).
+        HOSTNAME: env.WEB_HOST || "127.0.0.1",
         DASHBOARD_URL: `http://${dashboardAddr}`,
       },
       autorestart: true,

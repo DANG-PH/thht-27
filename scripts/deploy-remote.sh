@@ -24,7 +24,7 @@ MGMT_PORT=15672
 ACADEMIC_ADDR=127.0.0.1:18027
 DASHBOARD_ADDR=127.0.0.1:18028
 WEB_PORT=3027
-WEB_HOST=0.0.0.0
+WEB_HOST=127.0.0.1
 EOF
 	chmod 600 .env
 	echo "Đã tạo .env với mật khẩu RabbitMQ ngẫu nhiên"

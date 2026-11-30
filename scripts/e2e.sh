@@ -1,12 +1,25 @@
 #!/usr/bin/env bash
-# Chạy toàn bộ kiểm thử tích hợp T1–T9 với RabbitMQ thật và lưu minh chứng vào docs/evidence/.
-# Dùng trên Linux/macOS (hoặc Git Bash trên Windows). Cần Docker, Go, curl, python3.
+# Chạy toàn bộ kiểm thử tích hợp T1–T12 với RabbitMQ thật và lưu minh chứng vào docs/evidence/.
+# Dùng trên Linux/macOS (hoặc Git Bash trên Windows). Cần Docker, curl, python3; Go nếu muốn build lại.
 #
 #   scripts/e2e.sh
 #
-# CẢNH BÁO: script xóa sạch dữ liệu RabbitMQ của demo (docker compose down -v) và thư mục logs/.
+# Có Go: build lại bin/ rồi chạy (máy cá nhân). Không có Go: dùng bin/ build sẵn (VPS – xem README).
+# CẢNH BÁO: script xóa sạch dữ liệu RabbitMQ của demo (docker compose down -v), logs/ và state/.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+
+# Tài khoản RabbitMQ: cùng nguồn với docker-compose.yml và các chương trình Go (file .env nếu có).
+if [ -f .env ]; then
+	set -a
+	. ./.env
+	set +a
+fi
+MGMT_USER=${RABBITMQ_USER:-demo}
+MGMT_PASS=${RABBITMQ_PASS:-demo}
+MGMT_URL="http://127.0.0.1:${MGMT_PORT:-15672}"
+HAVE_GO=0
+command -v go >/dev/null 2>&1 && HAVE_GO=1
 
 EVID=docs/evidence
 RUN=.run
@@ -20,6 +33,17 @@ for f in "$RUN"/*.pid; do
 		exit 1
 	fi
 done
+pm2_online() { # có app thht27-* nào của pm2 đang online không
+	command -v pm2 >/dev/null 2>&1 || return 1
+	pm2 jlist 2>/dev/null | python3 -c 'import json, sys
+raw = sys.stdin.read()
+apps = json.loads(raw[raw.find("["):]) if "[" in raw else []
+sys.exit(0 if any(a["name"].startswith("thht27-") and a["pm2_env"]["status"] == "online" for a in apps) else 1)'
+}
+if pm2_online; then
+	echo "Các tiến trình pm2 thht27-* đang chạy. Dừng trước: pm2 stop deploy/ecosystem.config.js"
+	exit 1
+fi
 rm -f "$EVID"/*.txt
 
 declare -a PIDS=() RESULTS=()
@@ -110,11 +134,16 @@ header() { # header <file> <mô tả>
 	} >"$1"
 }
 
-title "Chuẩn bị: RabbitMQ sạch, build các chương trình"
+title "Chuẩn bị: RabbitMQ sạch, CSDL Finance sạch, build các chương trình"
 docker compose down -v >/dev/null 2>&1
 docker compose up -d --wait
-rm -rf logs "$RUN"/*.out "$RUN"/*.pid
-go build -o bin/ ./cmd/... || exit 1
+rm -rf logs state "$RUN"/*.out "$RUN"/*.pid
+if [ "$HAVE_GO" = 1 ]; then
+	go build -o bin/ ./cmd/... || exit 1
+else
+	echo "  (không có Go – dùng bin/ build sẵn)"
+	test -x bin/academic || { echo "Thiếu bin/academic"; exit 1; }
+fi
 
 # ---------------------------------------------------------------------------
 title "T1 – Kịch bản (i): 3 worker chia tải 12 sự kiện"
@@ -169,9 +198,9 @@ dlq=$(queue_field academic.dead-letter messages_ready)
 	queues
 	echo
 	echo "--- Nội dung thông điệp trong academic.dead-letter (đọc qua Management API, trả lại queue sau khi đọc):"
-	curl -s -u demo:demo -H 'content-type: application/json' -X POST \
+	curl -s -u "$MGMT_USER:$MGMT_PASS" -H 'content-type: application/json' -X POST \
 		-d '{"count":1,"ackmode":"ack_requeue_true","encoding":"auto"}' \
-		"http://127.0.0.1:15672/api/queues/%2F/academic.dead-letter/get" |
+		"$MGMT_URL/api/queues/%2F/academic.dead-letter/get" |
 		python3 -c 'import json,sys
 m = json.load(sys.stdin)[0]
 p = m["properties"]
@@ -233,6 +262,70 @@ printf '\nKẾT QUẢ ĐO: 1 worker = %s giây, 3 worker = %s giây\n' "$t_one" 
 result T9 "$(awk -v a="$t_one" -v b="$t_three" 'BEGIN { print (b < a ? 0 : 1) }')" "Thêm worker giảm thời gian xử lý: 1 worker ${t_one}s, 3 worker ${t_three}s"
 
 # ---------------------------------------------------------------------------
+# T11: W1 lập hóa đơn của thông điệp thứ 2 nó nhận, rồi chết TRƯỚC khi ack → RabbitMQ giao lại cho W2.
+idem_case() { # idem_case <true|false> <file>
+	local idem=$1 out=$2
+	start W1 bin/finance-worker -id W1 -delay 200ms -crash-after 2 -idempotent="$idem"
+	start W2 bin/finance-worker -id W2 -delay 200ms -idempotent="$idem"
+	wait_consumers finance.work 2 >/dev/null
+	local r
+	r=$(send -mode work -n 6)
+	wait_verify work "$r" 15 "$out"
+	local v=$?
+	{
+		echo
+		echo "--- Log của W1 (chết sau khi lập hóa đơn):"
+		grep -h "SỰ CỐ\|lập hóa đơn" "$RUN/W1.out"
+		echo
+		echo "--- Dòng GIAO LẠI ở W2:"
+		grep -h "GIAO LẠI\|bỏ qua\|lập hóa đơn" "$RUN/W2.out" | grep -A2 "GIAO LẠI"
+	} >>"$out"
+	stop W1 W2
+	return $v
+}
+
+title "T11a – Worker chết SAU khi lập hóa đơn, TRƯỚC khi ack – KHÔNG idempotent"
+F=$EVID/T11a-xu-ly-lap-khong-idempotent.txt
+header "$F" "T11a – W1 -crash-after 2 -idempotent=false; W2 -idempotent=false; gửi 6 sự kiện"
+idem_case false "$F"
+rc=$?
+# Kỳ vọng: verify KHÔNG ĐẠT vì CSDL có hóa đơn lập trùng – chứng minh vấn đề at-least-once.
+if [ $rc -eq 1 ] && grep -q "LẬP TRÙNG" "$F"; then rc=0; else rc=1; fi
+result T11a $rc "Không idempotent: thông điệp giao lại bị LẬP TRÙNG hóa đơn (verify phát hiện từ CSDL) – đúng như dự đoán"
+
+title "T11b – Như T11a nhưng CÓ idempotent consumer"
+F=$EVID/T11b-xu-ly-lap-idempotent.txt
+header "$F" "T11b – W1 -crash-after 2; W2; idempotent (mặc định); gửi 6 sự kiện"
+idem_case true "$F"
+rc=$?
+grep -q "Nhận trùng, bị chặn nhờ idempotent (event_id đã xử lý): ev-" "$F" || rc=1
+result T11b $rc "Idempotent: lần giao lại bị nhận ra theo event_id, mỗi sự kiện đúng 1 hóa đơn"
+
+# ---------------------------------------------------------------------------
+title "T12 – RabbitMQ khởi động lại khi worker đang chạy: worker tự kết nối lại"
+F=$EVID/T12-tu-ket-noi-lai.txt
+header "$F" "T12 – W1, W2 đang chạy; khởi động lại RabbitMQ; gửi tiếp 6 sự kiện"
+start W1 bin/finance-worker -id W1 -delay 100ms
+start W2 bin/finance-worker -id W2 -delay 100ms
+wait_consumers finance.work 2 >/dev/null
+docker compose restart rabbitmq >/dev/null 2>&1
+docker compose up -d --wait >/dev/null 2>&1
+wait_consumers finance.work 2
+reconnected=$?
+run=$(send -mode work -n 6)
+wait_verify work "$run" 30 "$F"
+rc=$?
+[ $reconnected -eq 0 ] || rc=1
+{
+	echo
+	echo "--- Log W1/W2 quanh lúc broker khởi động lại:"
+	grep -h "mất kết nối\|ĐÃ KẾT NỐI LẠI" "$RUN/W1.out" "$RUN/W2.out"
+} >>"$F"
+grep -q "ĐÃ KẾT NỐI LẠI" "$RUN/W1.out" || rc=1
+result T12 $rc "Broker khởi động lại: worker tự kết nối lại, không cần khởi động lại tiến trình (lần gửi $run)"
+stop W1 W2
+
+# ---------------------------------------------------------------------------
 title "T4 – Kịch bản (ii): Finance, Notification, Analytics mỗi bên một bản sao"
 F=$EVID/T4-pubsub.txt
 header "$F" "T4 – Publish 5 sự kiện lên exchange academic.events, ba subscriber"
@@ -285,28 +378,66 @@ wait_verify pubsub "$run" 20 "$F"
 rc=$?
 {
 	echo
-	echo "--- Lần gửi TRƯỚC khi có Game ($prev): cột game phải là ✗ vì lúc đó chưa có queue game.events"
+	echo "--- Lần gửi TRƯỚC khi có Game ($prev): cột game phải là '· (chưa tham gia)' vì lúc đó chưa có queue game.events"
 	echo "\$ go run ./cmd/verify -scenario pubsub -run $prev"
 	bin/verify -scenario pubsub -run "$prev"
-	echo "(mã thoát $? – 1 là đúng mong đợi)"
+	echo
+	echo "--- Log khởi động của Game (queue mới tạo):"
+	grep -h "queue riêng" "$RUN/game.out"
+	echo
+	echo "--- Academic không đổi: các file Academic sửa lần cuối ở commit nào (Game thêm ở commit riêng):"
+	git log --oneline -1 -- cmd/academic internal/academic 2>/dev/null || true
+	git log --oneline --diff-filter=A -1 -- cmd/game-sub 2>/dev/null || true
 } >>"$F" 2>&1
-bin/verify -scenario pubsub -run "$prev" >/dev/null 2>&1
-[ $? -eq 1 ] || rc=1
+bin/verify -scenario pubsub -run "$prev" 2>/dev/null | grep -Eq '^  game +0/0 ' || rc=1
 result T6 $rc "Thêm subscriber mới không sửa publisher; nhận sự kiện mới, không nhận sự kiện cũ (lần gửi $run)"
+
+# ---------------------------------------------------------------------------
+title "T10 – Mỗi subscriber nhận theo ĐĂNG KÝ của mình (student.enrolled / student.dropped)"
+F=$EVID/T10-theo-dang-ky.txt
+header "$F" "T10 – Gửi 3 sự kiện đăng ký rồi 2 sự kiện hủy; Game chỉ đăng ký student.enrolled"
+{
+	echo "--- Binding của exchange academic.events (lấy từ broker):"
+	docker exec "$RABBIT" rabbitmqctl list_bindings -q source_name destination_name routing_key |
+		awk '$1 == "academic.events"' | column -t
+	echo
+} >>"$F"
+run_en=$(send -mode pubsub -n 3)
+run=$(send -mode pubsub -type dropped -n 2)
+wait_verify pubsub "$run_en" 20 "$F" >/dev/null
+wait_verify pubsub "$run" 20 "$F"
+rc=$?
+sleep 0.5
+bin/verify -scenario pubsub -run "$run" 2>/dev/null | grep -Eq '^  game +0/0 ' || rc=1
+bin/verify -scenario pubsub -run "$run" 2>/dev/null | grep -Eq '^  analytics +2/2 ' || rc=1
+grep -q "dropped" "$RUN/game.out" && rc=1
+{
+	echo
+	echo "--- Log của Game không có sự kiện hủy nào (grep 'dropped' phải rỗng):"
+	grep -c "dropped" "$RUN/game.out" || true
+	echo
+	echo "--- Finance nhận sự kiện hủy:"
+	grep -h "hủy nghĩa vụ" "$RUN/finance.out"
+} >>"$F"
+result T10 $rc "student.dropped tới Finance/Notification/Analytics, KHÔNG tới Game (binding student.enrolled) (lần gửi $run)"
 
 stop finance notification game analytics
 cp "$RUN/analytics.out" "$EVID/analytics-thong-ke.txt"
 
 # ---------------------------------------------------------------------------
 title "Kiểm thử đơn vị"
-F=$EVID/unit-tests.txt
-header "$F" "Kiểm thử đơn vị: go test ./..."
-go test ./... >>"$F" 2>&1
-result U $? "go test ./... (hợp đồng thông điệp, verify, dashboard)"
+if [ "$HAVE_GO" = 1 ]; then
+	F=$EVID/unit-tests.txt
+	header "$F" "Kiểm thử đơn vị: go test ./..."
+	go test ./... >>"$F" 2>&1
+	result U $? "go test ./... (hợp đồng thông điệp, topic matching, idempotent, verify, dashboard)"
+else
+	echo "  (không có Go – kiểm thử đơn vị chạy ở máy cá nhân / CI: make test)"
+fi
 
 {
-	echo "TÓM TẮT KIỂM THỬ – $(date '+%Y-%m-%d %H:%M:%S %Z')"
-	echo "$(go version), RabbitMQ $(docker exec "$RABBIT" rabbitmqctl version)"
+	echo "TÓM TẮT KIỂM THỬ – $(date '+%Y-%m-%d %H:%M:%S %Z') – máy: $(hostname)"
+	echo "$( [ "$HAVE_GO" = 1 ] && go version || echo "bin/ build sẵn bằng Go $(grep -m1 '^go ' go.mod | cut -d' ' -f2)"), RabbitMQ $(docker exec "$RABBIT" rabbitmqctl version)"
 	echo
 	printf '%s\n' "${RESULTS[@]}"
 } | tee "$EVID/summary.txt"
