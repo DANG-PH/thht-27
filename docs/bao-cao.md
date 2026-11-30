@@ -392,7 +392,7 @@ flowchart LR
 | Server-Sent Events | Dữ liệu một chiều; trình duyệt tự kết nối lại |
 | Dashboard có CORS, nginx chuyển `/api/*` thẳng tới Dashboard | Bản web deploy trên Vercel dùng chung API qua domain |
 
-Trang web gồm: dải tổng quan (chọn kịch bản, chỉ số Ready/Unacked/giao lại/trùng bị chặn/outbox); **sơ đồ luồng** – mỗi bản ghi nhật ký mới tạo một gói tin chạy đúng đường thông điệp, màu theo loại (đăng ký xanh, hủy tím, giao lại vàng, từ chối đỏ), mỗi queue hiện binding đọc từ broker; cổng đăng ký (có nút Hủy); các ứng dụng phía nhận dạng cửa sổ riêng; tab bằng chứng (đối chiếu theo quy tắc `verify`, topology, nhật ký).
+Trang web theo kiểu bảng điều khiển vận hành: chọn kịch bản, dải chỉ số (đã gửi, đã xử lý, Ready, Unacked, giao lại, trùng bị chặn, outbox); **sơ đồ luồng** – mỗi bản ghi nhật ký mới tạo một chấm chạy đúng đường thông điệp, màu theo loại (đăng ký xanh dương, hủy tím, giao lại vàng, từ chối đỏ), mỗi queue hiện binding đọc từ broker; Academic (danh mục học phần, nút Đăng ký / Hủy); các ứng dụng phía nhận, mỗi ứng dụng một khối riêng; tab bằng chứng (đối chiếu theo quy tắc `verify`, topology, nhật ký). Màu chỉ dùng để mang nghĩa trạng thái; có dark mode và bản điện thoại.
 
 ---
 

@@ -7,7 +7,7 @@ Trang web trình diễn trực quan cho bài tập lớn **Nhập môn Tích h�
 - Backend (Go, RabbitMQ), báo cáo, kiểm thử: <https://github.com/DANG-PH/thht-27> – thư mục `web/` ở đó là bản gốc của repo này
 - Tài liệu học cho người làm FE: <https://github.com/DANG-PH/thht-27/blob/main/docs/hoc-tap/duc.pdf>
 
-Next.js 16 · React 19 · TypeScript. Không có thư viện giao diện ngoài: sơ đồ vẽ bằng SVG, CSS viết tay.
+Next.js 16 · React 19 · TypeScript · IBM Plex Sans/Mono. Không có thư viện giao diện ngoài: sơ đồ vẽ bằng SVG, CSS viết tay theo kiểu bảng điều khiển vận hành (nền xám ấm, viền 1px, một màu nhấn cam RabbitMQ, có dark mode).
 
 ## Trang web lấy dữ liệu ở đâu
 
@@ -50,8 +50,9 @@ Kiểm tra: chấm "Trực tiếp" ở góc phải chuyển xanh, sơ đồ có 
 ## Cấu trúc
 
 ```
-app/dashboard.tsx              bố cục trang: dải tổng quan, sơ đồ, cổng đăng ký, ứng dụng, bằng chứng
-app/globals.css                toàn bộ giao diện (màu theo vai trò: producer, broker, consumer, lỗi)
+app/dashboard.tsx              bố cục trang: chọn kịch bản, dải chỉ số, sơ đồ + Academic, thử nghiệm, ứng dụng, bằng chứng
+app/globals.css                toàn bộ giao diện: biến màu sáng/tối ở đầu file; màu chỉ mang nghĩa trạng thái
+components/Panel.tsx           khung chung của mọi khối
 app/api/*/route.ts             chỉ dùng khi chạy cùng máy với Dashboard: chuyển tiếp /api/*
 components/FlowDiagram.tsx     sơ đồ luồng – mỗi dòng nhật ký mới là một gói tin chạy trên sơ đồ
 components/RegistrationPortal  cổng Academic: Đăng ký, Hủy, 6/12 lượt, thông điệp lỗi

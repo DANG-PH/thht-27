@@ -63,9 +63,11 @@ Trình duyệt ──POST /api/send──► Dashboard ──► Academic (khi b
 | `web/lib/types.ts` | Kiểu dữ liệu (`EvRecord`, `QueueInfo`, `BindingInfo`) |
 | `web/lib/derive.ts` | Tính toán từ nhật ký: lần gửi gần nhất, diễn biến từng sự kiện, chỉ số, subscriber có **phải** nhận sự kiện không (cùng quy tắc với `cmd/verify`) |
 | `web/lib/topic.ts` | So khớp `*` / `#` giống RabbitMQ |
-| `web/app/dashboard.tsx` | Bố cục trang: dải tổng quan, sơ đồ, cổng đăng ký + hướng dẫn, ứng dụng, bằng chứng |
+| `web/app/dashboard.tsx` | Bố cục trang: thanh trên, chọn kịch bản, dải chỉ số, sơ đồ + Academic, Thử nghiệm, ứng dụng phía nhận, bằng chứng |
+| `web/components/Panel.tsx` | Khung chung của mọi khối (tiêu đề, vai trò, thông tin phụ) |
+| `web/app/globals.css` | Toàn bộ giao diện: biến màu ở đầu file (sáng/tối), màu chỉ mang nghĩa trạng thái |
 | `web/components/FlowDiagram.tsx` | Sơ đồ SVG. Mỗi dòng nhật ký mới → một "gói tin" chạy theo đường tương ứng (`pathFor`) |
-| `web/components/RegistrationPortal.tsx` | Cổng Academic: Đăng ký, Hủy, 6/12 lượt, Gửi thông điệp lỗi → `POST /api/send` |
+| `web/components/RegistrationPortal.tsx` | Academic: Đăng ký, Hủy, 6/12 lượt, Thông điệp lỗi → `POST /api/send` |
 | `web/components/apps.tsx` | Finance (hóa đơn), Notification (hộp thư), Analytics (thống kê) – dựng lại từ nhật ký của chính ứng dụng đó |
 | `web/components/CampusMap.tsx` | Game: nhân vật đi tới tòa nhà học phần |
 | `web/components/WorkBoard.tsx`, `PubSubBoard.tsx`, `Topology.tsx`, `EventFeed.tsx` | Tab bằng chứng |
@@ -87,11 +89,12 @@ Trình duyệt ──POST /api/send──► Dashboard ──► Academic (khi b
 
 | Phần | Nói gì khi trình diễn |
 |---|---|
-| Thẻ kịch bản (i)/(ii) | "Mỗi thông điệp → đúng một worker" / "mỗi subscriber đăng ký → một bản sao" |
+| Nút chọn (i)/(ii) và tiêu đề | "Mỗi thông điệp → đúng một worker" / "mỗi subscriber đăng ký → một bản sao" |
 | Hàng chỉ số | Đã gửi, đã xử lý (từ nhật ký – tức thời); Ready/Unacked (từ RabbitMQ – chậm ~1 giây); Giao lại; Trùng bị chặn; Outbox chờ gửi |
 | Ô queue: các khe | Khe cam đặc = thư đang chờ (Ready), khe viền vàng = đang xử lý chưa ack (Unacked) |
+| Chấm chạy trên sơ đồ | Một dòng nhật ký thật: xanh dương đăng ký, tím hủy, vàng giao lại, đỏ từ chối |
 | Nhãn cam trên queue | Binding đọc từ RabbitMQ: `student.*`, `#`, `student.enrolled` |
-| Ô worker "ĐANG XỬ LÝ / CHẾT?" | Worker đang giữ thư / thư nó giữ đã được worker khác xử lý (nó chết trước khi ack) |
+| Nhãn "đang xử lý" / "chết?" trên ô worker | Worker đang giữ thư / thư nó giữ đã được worker khác xử lý (nó chết trước khi ack) |
 | Ô Academic "outbox: N chờ gửi bù" | RabbitMQ đang ngừng, Academic vẫn nhận đăng ký và giữ thư trong sổ |
 | Tab Đối chiếu | Kiểm tra giống `cmd/verify`; chữ **ĐẠT** khi đủ |
 | Tab Topology | Bảng binding × loại sự kiện: queue nào nhận loại nào |
@@ -132,7 +135,7 @@ NEXT_PUBLIC_API_URL=https://thht27.dangpham.id.vn npm run dev    # http://localh
 
 ## 6. Phần của Đức trong buổi trình diễn
 
-Theo [kich-ban-demo.md](../kich-ban-demo.md): Đức cầm chuột. Các thao tác: "12 lượt" ở tab (i) → chỉ hóa đơn có tên worker; chuyển tab (ii) → "6 lượt" → chọn SV001, bấm **Hủy** TH301 → mở tab **Topology**; bấm "Gửi thông điệp lỗi"; khi Đăng dừng RabbitMQ thì bấm Đăng ký vài lần và chỉ vào ô "Outbox chờ gửi".
+Theo [kich-ban-demo.md](../kich-ban-demo.md): Đức cầm chuột. Các thao tác: "12 lượt" ở tab (i) → chỉ hóa đơn có tên worker; chuyển tab (ii) → "6 lượt" → chọn SV001, bấm **Hủy** TH301 → mở tab **Topology**; bấm "Thông điệp lỗi"; khi Đăng dừng RabbitMQ thì bấm Đăng ký vài lần và chỉ vào ô "Outbox chờ gửi".
 
 ---
 

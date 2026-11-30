@@ -117,8 +117,8 @@ cd web && npm run dev              # http://localhost:3000
 | Worker chết khi chưa ack | Tab (i), "12 lượt", ngay sau đó `scripts/stop.sh -9 W1` | Gói tin vàng ↻; chỉ số "Giao lại" tăng; ô của W1 bị gạch ở tab Đối chiếu |
 | Bản sao cho mọi subscriber | Tab (ii), "6 lượt" | Mỗi sự kiện tách thành 4 gói tin; hóa đơn, hộp thư, thống kê, bản đồ cùng cập nhật |
 | **Nhận theo đăng ký** | Tab (ii), bấm "Hủy" một học phần | Gói tin tím tới Finance, Notification, Analytics – **không tới Game**; tab Topology |
-| Subscriber tạm tắt | `scripts/stop.sh notification`, rồi gửi | Ô Notification "ĐANG TẮT", Ready của queue tăng; `scripts/start-all.sh` → nhận đủ |
-| Thông điệp sai hợp đồng | Bấm "Gửi thông điệp lỗi" | Gói tin đỏ vào `academic.dead-letter` |
+| Subscriber tạm tắt | `scripts/stop.sh notification`, rồi gửi | Ô Notification "đang tắt", Ready của queue tăng; `scripts/start-all.sh` → nhận đủ |
+| Thông điệp sai hợp đồng | Bấm "Thông điệp lỗi" | Chấm đỏ vào `academic.dead-letter` |
 | **RabbitMQ ngừng hẳn** | `docker compose stop rabbitmq`, bấm Đăng ký, rồi `docker compose start rabbitmq` | Đăng ký vẫn được nhận; "Outbox chờ gửi" tăng rồi về 0; worker tự kết nối lại |
 
 Dừng tất cả: `scripts/stop.sh`.
