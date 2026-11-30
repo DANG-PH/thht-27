@@ -1,11 +1,12 @@
 "use client";
 
 // Cổng đăng ký học phần – giao diện của Academic (Producer).
-// Mỗi lần bấm "Đăng ký" = Academic phát MỘT sự kiện student.enrolled lên RabbitMQ.
+// Mỗi lần bấm "Đăng ký" = Academic phát MỘT sự kiện student.enrolled; "Hủy" = student.dropped (kịch bản ii).
 
 import { useEffect, useState } from "react";
 import { type Catalog, money } from "@/lib/catalog";
-import type { Scenario } from "./FlowDiagram";
+import type { Scenario } from "@/lib/derive";
+import { AppWindow } from "./AppWindow";
 
 interface SendResult {
   run: string;
@@ -38,7 +39,7 @@ export function RegistrationPortal({ api, scenario, catalog }: { api: string; sc
         const r = data as SendResult;
         const ids = r.event_ids;
         const label = ids.length === 1 ? ids[0] : `${ids.length} thông điệp (${ids[0]} … ${ids[ids.length - 1]})`;
-        setMsg({ ok: true, text: `Đã phát ${label} → ${r.target}. Broker đã xác nhận.` });
+        setMsg({ ok: true, text: `Đã phát ${label} → ${r.target}. Broker đã xác nhận (publisher confirm).` });
       }
     } catch (e) {
       setMsg({ ok: false, text: `Không gọi được máy chủ: ${String(e)}` });
@@ -47,30 +48,30 @@ export function RegistrationPortal({ api, scenario, catalog }: { api: string; sc
     }
   }
 
+  const pubsub = scenario === "pubsub";
   return (
-    <section className="panel">
-      <header className="panel-head">
-        <span className="role role-producer">Academic · Producer</span>
-        <h2>Cổng đăng ký học phần</h2>
-        <p className="hint">
-          Mỗi lượt đăng ký phát một sự kiện <code>student.enrolled</code>{" "}
-          {scenario === "work" ? (
-            <>
-              vào queue <code>finance.work</code>.
-            </>
-          ) : (
-            <>
-              lên exchange <code>academic.events</code>.
-            </>
-          )}
-        </p>
-      </header>
-
+    <AppWindow
+      app="Academic"
+      role="producer"
+      title="Cổng đăng ký học phần"
+      hint={
+        pubsub ? (
+          <>
+            “Đăng ký” phát <code>student.enrolled</code>, “Hủy” phát <code>student.dropped</code> lên exchange{" "}
+            <code>academic.events</code>. Academic không biết ai đang nghe.
+          </>
+        ) : (
+          <>
+            Mỗi lượt đăng ký phát một sự kiện <code>student.enrolled</code> vào queue <code>finance.work</code>.
+          </>
+        )
+      }
+    >
       {!catalog ? (
         <p className="empty">Đang tải danh mục từ Academic…</p>
       ) : (
         <>
-          <label className="select-row">
+          <label className="field">
             <span>Sinh viên</span>
             <select value={student} onChange={(e) => setStudent(e.target.value)}>
               {catalog.students.map((s) => (
@@ -88,32 +89,45 @@ export function RegistrationPortal({ api, scenario, catalog }: { api: string; sc
                   <code className="course-code">{c.id}</code>
                   <span className="muted small">{c.credits} tín chỉ</span>
                 </div>
-                <h3>{c.name}</h3>
+                <h4>{c.name}</h4>
                 <div className="course-bottom">
                   <span className="price">{money(c.fee)}</span>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={busy !== null}
-                    onClick={() => send(c.id, { student_id: student, course_id: c.id })}
-                  >
-                    {busy === c.id ? "Đang gửi…" : "Đăng ký"}
-                  </button>
+                  <span className="course-actions">
+                    {pubsub && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-drop"
+                        disabled={busy !== null}
+                        title="Phát student.dropped: chỉ subscriber có binding khớp mới nhận"
+                        onClick={() => send(`d-${c.id}`, { type: "dropped", student_id: student, course_id: c.id })}
+                      >
+                        {busy === `d-${c.id}` ? "…" : "Hủy"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      disabled={busy !== null}
+                      onClick={() => send(c.id, { student_id: student, course_id: c.id })}
+                    >
+                      {busy === c.id ? "Đang gửi…" : "Đăng ký"}
+                    </button>
+                  </span>
                 </div>
               </article>
             ))}
           </div>
 
           <div className="bulk">
-            <span className="muted small">Mô phỏng nhiều sinh viên cùng đăng ký:</span>
+            <span className="muted small">Nhiều sinh viên cùng đăng ký:</span>
             {[6, 12].map((n) => (
-              <button key={n} type="button" className="btn" disabled={busy !== null} onClick={() => send(`n${n}`, { n })}>
+              <button key={n} type="button" className="btn btn-sm" disabled={busy !== null} onClick={() => send(`n${n}`, { n })}>
                 {busy === `n${n}` ? "Đang gửi…" : `${n} lượt`}
               </button>
             ))}
             <button
               type="button"
-              className="btn btn-danger-ghost"
+              className="btn btn-sm btn-danger-ghost"
               disabled={busy !== null}
               onClick={() => send("bad", { bad_only: true })}
               title="Gửi 1 thông điệp thiếu trường bắt buộc: consumer từ chối, thông điệp sang dead-letter queue"
@@ -125,6 +139,6 @@ export function RegistrationPortal({ api, scenario, catalog }: { api: string; sc
       )}
 
       {msg && <p className={msg.ok ? "toast ok" : "toast bad"}>{msg.text}</p>}
-    </section>
+    </AppWindow>
   );
 }

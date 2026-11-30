@@ -4,7 +4,7 @@
 // Trình duyệt KHÔNG kết nối RabbitMQ: mọi dữ liệu đi qua Dashboard API (Go).
 
 import { useEffect, useReducer } from "react";
-import type { ConnState, EvRecord, QueueInfo, QueuesPayload } from "./types";
+import type { BindingInfo, ConnState, EvRecord, QueueInfo, QueuesPayload } from "./types";
 
 const MAX_RECORDS = 3000;
 
@@ -12,6 +12,7 @@ interface State {
   conn: ConnState;
   records: EvRecord[];
   queues: QueueInfo[];
+  bindings: BindingInfo[];
   queuesError?: string;
   // Tăng mỗi khi nhận lại toàn bộ lịch sử (snapshot/reset): sơ đồ luồng dựa vào đây để chỉ
   // vẽ gói tin chạy cho bản ghi MỚI, không vẽ lại cả lịch sử.
@@ -37,12 +38,23 @@ function reducer(state: State, action: Action): State {
     case "reset":
       return { ...state, records: [], version: state.version + 1 };
     case "queues":
-      return { ...state, queues: action.payload.queues ?? [], queuesError: action.payload.error };
+      return {
+        ...state,
+        queues: action.payload.queues ?? [],
+        bindings: action.payload.bindings ?? state.bindings,
+        queuesError: action.payload.error,
+      };
   }
 }
 
 export function useEventStream(apiBase: string) {
-  const [state, dispatch] = useReducer(reducer, { conn: "connecting", records: [], queues: [], version: 0 });
+  const [state, dispatch] = useReducer(reducer, {
+    conn: "connecting",
+    records: [],
+    queues: [],
+    bindings: [],
+    version: 0,
+  });
 
   useEffect(() => {
     let es: EventSource | undefined;

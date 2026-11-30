@@ -6,7 +6,11 @@ export type Status =
   | "processed"
   | "rejected"
   | "requeued"
-  | "dead-lettered";
+  | "dead-lettered"
+  | "duplicate" // nhận trùng, bị chặn nhờ idempotent consumer
+  | "subscribed"; // consumer bắt đầu đọc queue (kèm binding ở kịch bản ii)
+
+export type EventType = "student.enrolled" | "student.dropped";
 
 export interface EvRecord {
   ts: string;
@@ -15,11 +19,14 @@ export interface EvRecord {
   scenario: string; // "work" | "pubsub"
   queue?: string;
   event_id: string;
+  event_type?: EventType | string;
   status: Status;
   redelivered?: boolean;
   note?: string;
   student_id?: string;
   course_id?: string;
+  binding?: string;
+  new_queue?: boolean;
 }
 
 export interface QueueInfo {
@@ -29,8 +36,15 @@ export interface QueueInfo {
   consumers: number;
 }
 
+/** Một binding của exchange academic.events, đọc thẳng từ broker. */
+export interface BindingInfo {
+  queue: string;
+  key: string;
+}
+
 export interface QueuesPayload {
   queues: QueueInfo[];
+  bindings?: BindingInfo[];
   error?: string;
 }
 

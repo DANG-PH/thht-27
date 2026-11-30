@@ -1,7 +1,11 @@
-import { latestRun, subscribers, trailsOfRun } from "@/lib/derive";
+import { currentBinding, expects, latestRun, subscribers, subscriptionAt, trailsOfRun } from "@/lib/derive";
+import { TYPE_LABEL } from "@/lib/topic";
 import type { EvRecord } from "@/lib/types";
 
-/** Kịch bản (ii): ma trận sự kiện × subscriber của lần gửi gần nhất – cùng quy tắc với cmd/verify. */
+/**
+ * Kịch bản (ii): ma trận sự kiện × subscriber của lần gửi gần nhất – cùng quy tắc với cmd/verify:
+ * subscriber chỉ phải có bản sao của những sự kiện khớp binding của nó.
+ */
 export function PubSubBoard({ records }: { records: EvRecord[] }) {
   const run = latestRun(records, "pubsub");
   const subs = subscribers(records);
@@ -10,50 +14,60 @@ export function PubSubBoard({ records }: { records: EvRecord[] }) {
   const malformed = trails.filter((t) => t.malformed);
 
   const got = new Map<string, number>();
-  // Một ô của ma trận: ✓ đã xử lý, … đã nhận chưa xong, ✗ chưa nhận (giống cmd/verify).
-  const cell = (stepsOf: EvRecord[], service: string): { cls: string; text: string } => {
-    const mine = stepsOf.filter((s) => s.service === service);
-    const processed = mine.filter((s) => s.status === "processed").length;
-    if (processed > 0) {
-      got.set(service, (got.get(service) ?? 0) + 1);
-      return { cls: "ok", text: processed > 1 ? `✓×${processed}` : "✓" };
-    }
-    if (mine.length > 0) return { cls: "pending", text: "…" };
-    return { cls: "miss", text: "✗" };
-  };
+  const want = new Map<string, number>();
+  let unexpected = 0;
   const rows = normal.map((t) => (
     <tr key={t.id}>
       <td>
         <code>{t.id}</code>
       </td>
-      <td className="muted">
-        {t.studentId} · {t.courseId}
+      <td>
+        <span className={t.eventType === "student.dropped" ? "tag tag-drop" : "tag tag-ok"}>
+          {TYPE_LABEL[t.eventType] ?? t.eventType}
+        </span>
       </td>
       {subs.map((s) => {
-        const c = cell(t.steps, s.service);
-        return (
-          <td key={s.service} className={c.cls}>
-            {c.text}
-          </td>
-        );
+        const mine = t.steps.filter((x) => x.service === s.service);
+        const done = mine.filter((x) => x.status === "processed" || x.status === "duplicate").length;
+        if (!expects(s, t)) {
+          if (mine.length > 0) {
+            unexpected++;
+            return <td key={s.service} className="miss" title="Nhận sự kiện không đăng ký – lỗi định tuyến">!</td>;
+          }
+          const joined = subscriptionAt(s, t.ts).joined;
+          return (
+            <td key={s.service} className="skip" title={joined ? "Không đăng ký loại sự kiện này – exchange không chép vào queue" : "Tham gia sau lần gửi này"}>
+              {joined ? "–" : "·"}
+            </td>
+          );
+        }
+        want.set(s.service, (want.get(s.service) ?? 0) + 1);
+        if (done > 0) {
+          got.set(s.service, (got.get(s.service) ?? 0) + 1);
+          return <td key={s.service} className="ok">{done > 1 ? `✓×${done}` : "✓"}</td>;
+        }
+        if (mine.length > 0) return <td key={s.service} className="pending">…</td>;
+        return <td key={s.service} className="miss">✗</td>;
       })}
     </tr>
   ));
-  const pass = normal.length > 0 && subs.length > 0 && subs.every((s) => got.get(s.service) === normal.length);
+  const pass =
+    normal.length > 0 && subs.length > 0 && unexpected === 0 && subs.every((s) => (got.get(s.service) ?? 0) === (want.get(s.service) ?? 0));
 
   return (
     <section className="card">
       <header className="card-head">
-        <h3>Ma trận sự kiện × subscriber – lần gửi gần nhất</h3>
+        <h4>Ma trận sự kiện × subscriber – lần gửi gần nhất</h4>
         <p className="hint">
-          ✓ đã xử lý · … đã nhận, chưa xong · ✗ chưa nhận (subscriber đang tắt, hoặc được thêm sau lần gửi này).
+          ✓ đã xử lý · … đang xử lý · ✗ thiếu (subscriber đang tắt) · – không đăng ký loại này · · tham gia sau lần gửi.
         </p>
       </header>
       {run ? (
         <>
           <p className="runline">
             <span>
-              Lần gửi <code>{run}</code>: {normal.length} sự kiện, mỗi subscriber phải có đủ một bản sao
+              Lần gửi <code>{run}</code>: {normal.length} sự kiện; mỗi subscriber phải có bản sao của đúng những sự kiện khớp
+              binding
             </span>
             <span className={pass ? "verdict ok" : "verdict pending"}>{pass ? "ĐẠT" : "chưa đủ"}</span>
           </p>
@@ -62,19 +76,23 @@ export function PubSubBoard({ records }: { records: EvRecord[] }) {
               <thead>
                 <tr>
                   <th>Event ID</th>
-                  <th>SV · học phần</th>
+                  <th>Loại</th>
                   {subs.map((s) => (
-                    <th key={s.service}>{s.service}</th>
+                    <th key={s.service}>
+                      {s.service}
+                      <br />
+                      <code className="th-binding">{currentBinding(s) ?? "student.enrolled"}</code>
+                    </th>
                   ))}
                 </tr>
               </thead>
               <tbody>{rows}</tbody>
               <tfoot>
                 <tr>
-                  <td colSpan={2}>Đã xử lý</td>
+                  <td colSpan={2}>Đã xử lý / phải nhận</td>
                   {subs.map((s) => (
                     <td key={s.service}>
-                      {got.get(s.service) ?? 0}/{normal.length}
+                      {got.get(s.service) ?? 0}/{want.get(s.service) ?? 0}
                     </td>
                   ))}
                 </tr>

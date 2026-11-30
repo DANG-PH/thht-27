@@ -2,12 +2,12 @@
 
 // Sơ đồ luồng thông điệp theo thời gian thực: mỗi bản ghi MỚI trong nhật ký sinh ra một "gói tin"
 // chạy trên đường tương ứng (Academic → broker, broker → consumer, queue → dead-letter).
+// Màu gói tin theo loại sự kiện: đăng ký (xanh), hủy (tím); giao lại (vàng); bị từ chối (đỏ).
 // Số liệu trên các ô lấy từ nhật ký (đã xử lý) và từ RabbitMQ Management API (Ready / Unacked / Consumer).
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { EvRecord, QueueInfo } from "@/lib/types";
-
-export type Scenario = "work" | "pubsub";
+import { type Scenario, seqOf } from "@/lib/derive";
+import type { BindingInfo, EvRecord, QueueInfo } from "@/lib/types";
 
 type Pt = readonly [number, number];
 interface Box {
@@ -28,14 +28,20 @@ const curve = (a: Pt, b: Pt) => {
 
 const DEFAULT_WORKERS = ["W1", "W2", "W3"];
 const DEFAULT_SUBS = ["finance", "notification", "analytics", "game"];
-const SUB_LABEL: Record<string, string> = {
+export const SUB_LABEL: Record<string, string> = {
   finance: "Finance",
   notification: "Notification",
   analytics: "Analytics",
   game: "Game",
 };
+const SUB_ROLE: Record<string, string> = {
+  finance: "hóa đơn học phí",
+  notification: "hộp thư sinh viên",
+  analytics: "thống kê",
+  game: "bản đồ trường",
+};
 
-type PacketKind = "pub" | "recv" | "again" | "reject";
+type PacketKind = "enrolled" | "dropped" | "again" | "reject";
 interface Packet {
   id: number;
   path: string;
@@ -52,59 +58,60 @@ interface Layout {
 }
 
 function layoutWork(workers: string[]): Layout {
-  const rowH = 96;
-  const H = Math.max(330, workers.length * rowH + 30);
-  const mid = H / 2;
+  const rowH = 100;
+  const H = Math.max(360, workers.length * rowH + 40);
+  const mid = H / 2 - 20;
   return {
     W: 1000,
     H,
-    academic: { x: 16, y: mid - 50, w: 190, h: 100 },
-    broker: { x: 310, y: mid - 70, w: 250, h: 120 },
-    dlq: { x: 330, y: H - 66, w: 210, h: 52 },
+    academic: { x: 20, y: mid - 54, w: 200, h: 108 },
+    broker: { x: 320, y: mid - 68, w: 270, h: 136 },
+    dlq: { x: 340, y: H - 70, w: 230, h: 54 },
     consumers: workers.map((name, i) => ({
       name,
-      box: { x: 760, y: 15 + i * rowH + (H - 30 - workers.length * rowH) / 2, w: 224, h: 80 },
+      box: { x: 756, y: 20 + i * rowH + (H - 40 - workers.length * rowH) / 2, w: 224, h: 84 },
     })),
   };
 }
 
 function layoutPubSub(subs: string[]): Layout {
-  const rowH = 92;
-  const H = Math.max(380, subs.length * rowH + 30);
-  const mid = H / 2;
-  const top = (H - subs.length * rowH) / 2;
+  const rowH = 96;
+  const H = Math.max(440, subs.length * rowH + 110);
+  const top = 16;
+  const mid = top + (subs.length * rowH) / 2 - 8;
   return {
     W: 1000,
     H,
-    academic: { x: 16, y: mid - 50, w: 190, h: 100 },
-    broker: { x: 250, y: mid - 48, w: 180, h: 96 },
-    dlq: { x: 230, y: H - 62, w: 220, h: 50 },
+    academic: { x: 20, y: mid - 54, w: 186, h: 108 },
+    broker: { x: 246, y: mid - 50, w: 176, h: 100 },
+    dlq: { x: 224, y: H - 68, w: 220, h: 52 },
     consumers: subs.map((name, i) => ({
       name,
-      queue: { x: 480, y: top + i * rowH + 10, w: 230, h: 66 },
-      box: { x: 760, y: top + i * rowH + 10, w: 224, h: 66 },
+      queue: { x: 470, y: top + i * rowH, w: 262, h: 80 },
+      box: { x: 768, y: top + i * rowH, w: 212, h: 80 },
     })),
   };
+}
+
+function kindOf(r: EvRecord): PacketKind {
+  return r.event_type === "student.dropped" ? "dropped" : "enrolled";
 }
 
 /** Đường đi của gói tin cho một bản ghi, hoặc null nếu bản ghi không cần vẽ. */
 function pathFor(r: EvRecord, scenario: Scenario, lay: Layout): { path: string; kind: PacketKind } | null {
   if (r.scenario !== scenario) return null;
   if (r.service === "academic") {
-    return r.status === "published" ? { path: line(R(lay.academic), L(lay.broker)), kind: "pub" } : null;
+    if (r.status !== "published") return null;
+    return { path: line(R(lay.academic), L(lay.broker)), kind: r.note === "malformed" ? "reject" : kindOf(r) };
   }
   const key = scenario === "work" ? r.instance : r.service;
   const c = lay.consumers.find((x) => x.name === key);
   if (!c) return null;
   if (r.status === "received") {
-    if (scenario === "work") {
-      return { path: curve(R(lay.broker), L(c.box)), kind: r.redelivered ? "again" : "recv" };
-    }
+    const kind = r.redelivered ? "again" : kindOf(r);
+    if (scenario === "work") return { path: curve(R(lay.broker), L(c.box)), kind };
     const q = c.queue!;
-    return {
-      path: `${curve(R(lay.broker), L(q))} L ${R(q)[0]} ${R(q)[1]} L ${L(c.box)[0]} ${L(c.box)[1]}`,
-      kind: r.redelivered ? "again" : "recv",
-    };
+    return { path: `${curve(R(lay.broker), L(q))} L ${R(q)[0]} ${R(q)[1]} L ${L(c.box)[0]} ${L(c.box)[1]}`, kind };
   }
   if (r.status === "rejected" || r.status === "dead-lettered") {
     const from = scenario === "work" ? B(lay.broker) : L(c.queue!);
@@ -120,11 +127,13 @@ export function FlowDiagram({
   records,
   version,
   queues,
+  bindings,
 }: {
   scenario: Scenario;
   records: EvRecord[];
   version: number;
   queues: Map<string, QueueInfo>;
+  bindings: BindingInfo[];
 }) {
   // Các consumer có trên sơ đồ: mặc định + những cái đã xuất hiện trong nhật ký.
   const names = useMemo(() => {
@@ -147,6 +156,7 @@ export function FlowDiagram({
   const stats = useMemo(() => {
     let published = 0;
     const done = new Map<string, number>();
+    const dups = new Map<string, number>();
     const last = new Map<string, EvRecord>();
     const doneBy = new Map<string, string>(); // event_id → consumer đã xử lý xong (kịch bản i)
     for (const r of records) {
@@ -161,8 +171,12 @@ export function FlowDiagram({
         done.set(key, (done.get(key) ?? 0) + 1);
         doneBy.set(r.event_id, key);
       }
+      if (r.status === "duplicate") {
+        dups.set(key, (dups.get(key) ?? 0) + 1);
+        doneBy.set(r.event_id, key);
+      }
     }
-    return { published, done, last, doneBy };
+    return { published, done, dups, last, doneBy };
   }, [records, scenario]);
 
   // ---- Gói tin: chỉ cho bản ghi mới tới sau khi đã có lịch sử ----
@@ -177,30 +191,42 @@ export function FlowDiagram({
       return;
     }
     const idx = seen.current.last ? records.lastIndexOf(seen.current.last) : -1;
-    const fresh = records.slice(idx + 1).slice(-40);
+    const fresh = records.slice(idx + 1).slice(-48);
     seen.current.last = records[records.length - 1];
     fresh.forEach((r, i) => {
       const p = pathFor(r, scenario, lay);
       if (!p) return;
       const packet: Packet = { id: ++packetSeq, ...p };
       // Rải các gói tin cách nhau một chút để nhìn ra từng thông điệp.
-      timers.current.push(setTimeout(() => setPackets((ps) => [...ps, packet].slice(-80)), i * 70));
-      timers.current.push(setTimeout(() => setPackets((ps) => ps.filter((x) => x.id !== packet.id)), i * 70 + 1100));
+      timers.current.push(setTimeout(() => setPackets((ps) => [...ps, packet].slice(-90)), i * 70));
+      timers.current.push(setTimeout(() => setPackets((ps) => ps.filter((x) => x.id !== packet.id)), i * 70 + 1150));
     });
   }, [records, version, scenario, lay]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
   const brokerQueue = queues.get("finance.work");
   const dlq = queues.get("academic.dead-letter");
+  const keysOf = (queue: string) => bindings.filter((b) => b.queue === queue).map((b) => b.key);
 
   return (
-    <div className="flow-wrap">
+    <div className="flow-canvas">
       <svg className="flow" viewBox={`0 0 ${lay.W} ${lay.H}`} role="img" aria-label="Sơ đồ luồng thông điệp">
         <defs>
+          <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+            <circle cx="1.5" cy="1.5" r="1.1" className="grid-dot" />
+          </pattern>
           <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
             <path d="M 0 0 L 10 5 L 0 10 z" className="arrow-head" />
           </marker>
+          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="3.2" result="b" />
+            <feMerge>
+              <feMergeNode in="b" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
         </defs>
+        <rect width={lay.W} height={lay.H} fill="url(#dots)" />
 
         {/* ---- Đường nối ---- */}
         <path d={line(R(lay.academic), L(lay.broker))} className="edge" markerEnd="url(#arrow)" />
@@ -214,18 +240,22 @@ export function FlowDiagram({
             </g>
           ),
         )}
-        {scenario === "work" && <path d={line(B(lay.broker), T(lay.dlq))} className="edge edge-dlq" />}
+        {scenario === "work" ? (
+          <path d={line(B(lay.broker), T(lay.dlq))} className="edge edge-dlq" />
+        ) : (
+          <path d={`M ${lay.dlq.x + lay.dlq.w / 2} ${lay.dlq.y} L ${lay.dlq.x + lay.dlq.w / 2} ${lay.broker.y + lay.broker.h + 26}`} className="edge edge-dlq" />
+        )}
 
         {/* ---- Academic ---- */}
         <NodeBox box={lay.academic} kind="producer" title="Academic" tag="PRODUCER"
-          sub={scenario === "work" ? "key: finance.work" : "key: student.enrolled"}>
+          sub={scenario === "work" ? "→ queue finance.work" : "→ exchange, key = loại sự kiện"}>
           <tspan className="node-big">{stats.published}</tspan>
           <tspan className="node-dim"> sự kiện đã gửi</tspan>
         </NodeBox>
 
         {/* ---- Broker ---- */}
         {scenario === "work" ? (
-          <QueueBox box={lay.broker} name="finance.work" sub="queue · durable · 1 queue chung" q={brokerQueue} big />
+          <QueueBox box={lay.broker} name="finance.work" sub="1 queue chung · durable · prefetch 1" q={brokerQueue} big />
         ) : (
           <ExchangeShape box={lay.broker} />
         )}
@@ -238,14 +268,17 @@ export function FlowDiagram({
           const takenBy = holding ? stats.doneBy.get(holding) : undefined;
           const lost = takenBy !== undefined && takenBy !== c.name;
           const busy = holding !== undefined && !lost;
+          const dupN = stats.dups.get(c.name) ?? 0;
           if (scenario === "work") {
-            const seq = holding?.split("-")[2];
+            const seq = holding ? seqOf(holding) : "";
             return (
               <NodeBox key={c.name} box={c.box} kind="consumer" title={`Finance Worker ${c.name}`}
-                sub={lost ? `dừng? #${seq} đã chuyển cho ${takenBy}` : "consumer · queue chung"}
+                tag={lost ? "CHẾT?" : busy ? "ĐANG XỬ LÝ" : "WORKER"}
+                sub={lost ? `#${seq} đã chuyển cho ${takenBy}` : busy ? `đang giữ #${seq} (chưa ack)` : "đọc chung finance.work"}
                 state={lost ? "off" : busy ? "busy" : undefined}>
                 <tspan className="node-big">{stats.done.get(c.name) ?? 0}</tspan>
-                <tspan className="node-dim"> đã xử lý{busy ? ` · đang làm #${seq}` : ""}</tspan>
+                <tspan className="node-dim"> đã xử lý</tspan>
+                {dupN > 0 && <tspan className="node-dup">{`  ≡ ${dupN} trùng bị chặn`}</tspan>}
               </NodeBox>
             );
           }
@@ -254,9 +287,10 @@ export function FlowDiagram({
           const off = q ? q.consumers === 0 : false;
           return (
             <g key={c.name}>
-              <QueueBox box={c.queue!} name={queueName} sub="queue riêng" q={q} />
+              <QueueBox box={c.queue!} name={queueName} q={q} keys={keysOf(queueName)} />
               <NodeBox box={c.box} kind="consumer" title={SUB_LABEL[c.name] ?? c.name}
-                tag={off ? "ĐANG TẮT" : "SUBSCRIBER"} state={off ? "off" : busy ? "busy" : undefined}>
+                tag={off ? "ĐANG TẮT" : "SUBSCRIBER"} sub={SUB_ROLE[c.name] ?? "subscriber"}
+                state={off ? "off" : busy ? "busy" : undefined}>
                 <tspan className="node-big">{stats.done.get(c.name) ?? 0}</tspan>
                 <tspan className="node-dim"> đã xử lý</tspan>
               </NodeBox>
@@ -266,15 +300,15 @@ export function FlowDiagram({
 
         {/* ---- Dead-letter ---- */}
         <NodeBox box={lay.dlq} kind="dlq" title="academic.dead-letter" compact>
-          <tspan className="node-dim">thông điệp bị từ chối: </tspan>
+          <tspan className="node-dim">bị từ chối, chờ kiểm tra: </tspan>
           <tspan className="node-strong">{dlq?.messages_ready ?? 0}</tspan>
         </NodeBox>
 
         {/* ---- Gói tin đang chạy ---- */}
         {packets.map((p) => (
-          <circle key={p.id} r={p.kind === "pub" ? 6 : 5.5} className={`packet packet-${p.kind}`}>
+          <circle key={p.id} r={6} className={`packet packet-${p.kind}`} filter="url(#glow)">
             <animateMotion
-              dur="0.9s"
+              dur="0.95s"
               fill="freeze"
               path={p.path}
               begin="indefinite"
@@ -314,56 +348,81 @@ function NodeBox({
 }) {
   return (
     <g transform={`translate(${box.x} ${box.y})`} className={`node node-${kind}${state ? ` is-${state}` : ""}`}>
-      <rect width={box.w} height={box.h} rx={12} className="node-bg" />
-      <rect x={0} y={10} width={4} height={box.h - 20} rx={2} className="node-accent" />
-      <text x={16} y={compact ? 21 : 26} className={compact ? "node-title mono-title small-title" : "node-title"}>
+      <rect width={box.w} height={box.h} rx={14} className="node-bg" />
+      <rect x={0} y={12} width={3} height={box.h - 24} rx={1.5} className="node-accent" />
+      <text x={16} y={compact ? 21 : 27} className={compact ? "node-title mono-title small-title" : "node-title"}>
         {title}
       </text>
       {tag && (
-        <text x={box.w - 12} y={22} textAnchor="end" className="node-tag">
+        <text x={box.w - 12} y={compact ? 21 : 24} textAnchor="end" className="node-tag">
           {tag}
         </text>
       )}
       {sub && (
-        <text x={16} y={45} className="node-sub">
+        <text x={16} y={46} className="node-sub">
           {sub}
         </text>
       )}
-      <text x={16} y={compact ? 40 : sub ? box.h - 16 : box.h - 14} className="node-line">
+      <text x={16} y={compact ? 40 : box.h - 15} className="node-line">
         {children}
       </text>
     </g>
   );
 }
 
-/** Ô queue: số Ready (ô đặc) và Unacked (ô viền) vẽ thành các khe như một hàng đợi. */
-function QueueBox({ box, name, sub, q, big }: { box: Box; name: string; sub: string; q?: QueueInfo; big?: boolean }) {
+/** Ô queue: số Ready (ô đặc) và Unacked (ô viền) vẽ thành các khe như một hàng đợi; kèm binding key. */
+function QueueBox({
+  box,
+  name,
+  sub,
+  q,
+  big,
+  keys,
+}: {
+  box: Box;
+  name: string;
+  sub?: string;
+  q?: QueueInfo;
+  big?: boolean;
+  keys?: string[];
+}) {
   const ready = q?.messages_ready ?? 0;
   const unacked = q?.messages_unacknowledged ?? 0;
-  const slots = big ? 12 : 8;
+  const slots = big ? 12 : 10;
   const slotW = (box.w - 32 - (slots - 1) * 4) / slots;
   const cells = Array.from({ length: slots }, (_, i) => (i < unacked ? "unacked" : i < unacked + ready ? "ready" : "empty"));
+  const label = keys && keys.length > 0 ? keys.join(" | ") : undefined;
+  const pillW = label ? Math.min(150, label.length * 6.6 + 18) : 0;
   return (
     <g transform={`translate(${box.x} ${box.y})`} className="node node-broker">
-      <rect width={box.w} height={box.h} rx={12} className="node-bg" />
-      <rect x={0} y={10} width={4} height={box.h - 20} rx={2} className="node-accent" />
-      <text x={16} y={22} className="node-title mono-title">
+      <rect width={box.w} height={box.h} rx={14} className="node-bg" />
+      <rect x={0} y={12} width={3} height={box.h - 24} rx={1.5} className="node-accent" />
+      <text x={16} y={big ? 27 : 23} className="node-title mono-title">
         {name}
       </text>
       {big && (
-        <text x={box.w - 12} y={22} textAnchor="end" className="node-tag">
-          BROKER
+        <text x={box.w - 12} y={24} textAnchor="end" className="node-tag">
+          QUEUE
         </text>
       )}
-      {big && (
-        <text x={16} y={40} className="node-sub">
+      {label && (
+        <g transform={`translate(${box.w - 10 - pillW} 10)`}>
+          <title>{`binding: ${label} – queue này nhận các routing key khớp mẫu`}</title>
+          <rect width={pillW} height={19} rx={9.5} className="binding-pill" />
+          <text x={pillW / 2} y={13.5} textAnchor="middle" className="binding-text">
+            {label}
+          </text>
+        </g>
+      )}
+      {sub && (
+        <text x={16} y={46} className="node-sub">
           {sub}
         </text>
       )}
       {cells.map((c, i) => (
-        <rect key={i} x={16 + i * (slotW + 4)} y={big ? 54 : 29} width={slotW} height={big ? 22 : 11} rx={3} className={`slot slot-${c}`} />
+        <rect key={i} x={16 + i * (slotW + 4)} y={big ? 62 : 36} width={slotW} height={big ? 24 : 13} rx={3} className={`slot slot-${c}`} />
       ))}
-      <text x={16} y={box.h - (big ? 12 : 9)} className="node-line">
+      <text x={16} y={box.h - (big ? 16 : 11)} className="node-line">
         <tspan className="node-dim">Ready </tspan>
         <tspan className="node-strong">{ready}</tspan>
         <tspan className="node-dim"> · Unacked </tspan>
@@ -377,16 +436,19 @@ function QueueBox({ box, name, sub, q, big }: { box: Box; name: string; sub: str
 
 function ExchangeShape({ box }: { box: Box }) {
   const { x, y, w, h } = box;
-  const k = 22;
+  const k = 24;
   const pts = `${x + k},${y} ${x + w - k},${y} ${x + w},${y + h / 2} ${x + w - k},${y + h} ${x + k},${y + h} ${x},${y + h / 2}`;
   return (
-    <g className="node node-broker">
+    <g className="node node-broker node-exchange">
       <polygon points={pts} className="node-bg" />
-      <text x={x + w / 2} y={y + h / 2 - 4} textAnchor="middle" className="node-title mono-title">
+      <text x={x + w / 2} y={y + h / 2 - 8} textAnchor="middle" className="node-tag">
+        EXCHANGE · TOPIC
+      </text>
+      <text x={x + w / 2} y={y + h / 2 + 14} textAnchor="middle" className="node-title mono-title">
         academic.events
       </text>
-      <text x={x + w / 2} y={y + h / 2 + 18} textAnchor="middle" className="node-sub">
-        exchange · topic
+      <text x={x + w / 2} y={y + h + 20} textAnchor="middle" className="node-sub">
+        chép vào mọi queue có binding khớp
       </text>
     </g>
   );

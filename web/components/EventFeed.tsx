@@ -1,14 +1,15 @@
 import { clock } from "@/lib/derive";
+import { TYPE_LABEL } from "@/lib/topic";
 import type { EvRecord } from "@/lib/types";
 
 /** Nhật ký gần nhất từ logs/*.jsonl – cùng nguồn dữ liệu với cmd/verify. */
 export function EventFeed({ records }: { records: EvRecord[] }) {
-  const recent = records.slice(-60).reverse();
+  const recent = records.slice(-80).reverse();
   return (
     <section className="card">
       <header className="card-head">
-        <h2>Nhật ký sự kiện</h2>
-        <p className="hint">60 bản ghi mới nhất từ logs/*.jsonl, mới nhất ở trên.</p>
+        <h4>Nhật ký sự kiện</h4>
+        <p className="hint">80 bản ghi mới nhất từ logs/*.jsonl (mỗi tiến trình một file), mới nhất ở trên.</p>
       </header>
       {recent.length === 0 ? (
         <p className="empty">Chưa có bản ghi nào.</p>
@@ -21,7 +22,8 @@ export function EventFeed({ records }: { records: EvRecord[] }) {
                 <th>Tiến trình</th>
                 <th>Trạng thái</th>
                 <th>Event ID</th>
-                <th>SV · học phần</th>
+                <th>Loại</th>
+                <th>SV · học phần / ghi chú</th>
               </tr>
             </thead>
             <tbody>
@@ -31,12 +33,17 @@ export function EventFeed({ records }: { records: EvRecord[] }) {
                   <td>{r.service === r.instance ? r.service : `${r.service} ${r.instance}`}</td>
                   <td>
                     <span className={`status ${r.status}`}>{r.status}</span>
-                    {r.redelivered && <span className="tag">↻ giao lại</span>}
+                    {r.redelivered && <span className="tag tag-warn">↻</span>}
                   </td>
-                  <td>
-                    <code>{r.event_id}</code>
+                  <td>{r.event_id ? <code>{r.event_id}</code> : <span className="muted">–</span>}</td>
+                  <td className="muted">{r.event_type ? TYPE_LABEL[r.event_type] ?? r.event_type : ""}</td>
+                  <td className="muted">
+                    {r.status === "subscribed"
+                      ? `${r.queue}${r.binding ? ` ← ${r.binding}` : ""}${r.new_queue ? " (queue mới)" : ""}`
+                      : r.student_id
+                        ? `${r.student_id} · ${r.course_id}${r.note ? ` – ${r.note}` : ""}`
+                        : (r.note ?? "")}
                   </td>
-                  <td className="muted">{r.student_id ? `${r.student_id} · ${r.course_id}` : r.note ?? ""}</td>
                 </tr>
               ))}
             </tbody>

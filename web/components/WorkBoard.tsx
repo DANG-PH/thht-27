@@ -1,7 +1,7 @@
-import { latestRun, trailsOfRun } from "@/lib/derive";
+import { latestRun, seqOf, trailsOfRun } from "@/lib/derive";
 import type { EvRecord } from "@/lib/types";
 
-type ChipState = "done" | "working" | "moved" | "rejected" | "retry" | "dlq";
+type ChipState = "done" | "working" | "moved" | "rejected" | "retry" | "dlq" | "dup";
 
 interface Chip {
   id: string;
@@ -18,6 +18,7 @@ const STATE_TEXT: Record<ChipState, string> = {
   rejected: "sai hợp đồng → dead-letter queue",
   retry: "lỗi xử lý → trả lại queue",
   dlq: "lỗi lặp lại → dead-letter queue",
+  dup: "nhận lại sự kiện đã lập hóa đơn → nhận ra theo event_id, bỏ qua (idempotent)",
 };
 
 /** Kịch bản (i): một queue finance.work, nhiều Finance Worker. Mỗi worker là một làn. */
@@ -33,9 +34,10 @@ export function WorkBoard({ records }: { records: EvRecord[] }) {
 
   for (const t of trails) {
     const processed = t.steps.filter((s) => s.status === "processed");
+    const skipped = t.steps.some((s) => s.status === "duplicate");
     if (!t.malformed) {
       normal++;
-      if (processed.length === 1) once++;
+      if (processed.length === 1 || (processed.length === 0 && skipped)) once++;
       if (processed.length > 1) duplicated++;
     }
     if (t.steps.some((s) => s.redelivered)) redelivered.push(t.id);
@@ -46,13 +48,14 @@ export function WorkBoard({ records }: { records: EvRecord[] }) {
       const last = mine[mine.length - 1];
       let state: ChipState;
       if (mine.some((s) => s.status === "processed")) state = "done";
+      else if (mine.some((s) => s.status === "duplicate")) state = "dup";
       else if (last.status === "rejected") state = "rejected";
       else if (last.status === "dead-lettered") state = "dlq";
       else if (last.status === "requeued") state = "retry";
-      else if (doneBy.length > 0) state = "moved";
+      else if (doneBy.length > 0 || skipped) state = "moved";
       else state = "working";
 
-      const seq = t.id.split("-")[2] ?? t.id;
+      const seq = seqOf(t.id);
       const chip: Chip = {
         id: t.id,
         state,
@@ -72,7 +75,7 @@ export function WorkBoard({ records }: { records: EvRecord[] }) {
   return (
     <section className="card">
       <header className="card-head">
-        <h3>Mỗi worker một làn – lần gửi gần nhất</h3>
+        <h4>Mỗi worker một làn – lần gửi gần nhất</h4>
         <p className="hint">
           Mỗi ô là một sự kiện. Cùng một sự kiện chỉ được <b>xong</b> ở một làn; ô bị gạch là worker chết trước khi ack, sự
           kiện đó hiện lại ở làn khác với dấu ↻.
@@ -83,7 +86,7 @@ export function WorkBoard({ records }: { records: EvRecord[] }) {
           <span>
             Lần gửi <code>{run}</code>: <b>{once}</b>/{normal} sự kiện được xử lý đúng một lần
             {duplicated > 0 && <span className="bad"> · {duplicated} sự kiện bị xử lý trùng</span>}
-            {redelivered.length > 0 && <> · giao lại: {redelivered.map((id) => id.split("-")[2]).join(", ")}</>}
+            {redelivered.length > 0 && <> · giao lại: {redelivered.map(seqOf).join(", ")}</>}
           </span>
           <span className={pass ? "verdict ok" : "verdict pending"}>{pass ? "ĐẠT" : "đang xử lý"}</span>
         </p>
@@ -115,6 +118,7 @@ export function WorkBoard({ records }: { records: EvRecord[] }) {
         <span className="chip done">xong</span>
         <span className="chip working">đang xử lý</span>
         <span className="chip moved">chết trước khi ack</span>
+        <span className="chip dup">≡ trùng, bị chặn</span>
         <span className="chip rejected">sai hợp đồng → DLQ</span>
       </div>
     </section>

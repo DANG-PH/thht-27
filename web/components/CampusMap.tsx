@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { hue } from "@/lib/derive";
 import type { EvRecord } from "@/lib/types";
+import { AppWindow } from "./AppWindow";
 
 const W = 760;
 const H = 300;
@@ -39,14 +40,20 @@ export function CampusMap({ records }: { records: EvRecord[] }) {
   }
 
   return (
-    <section className="card">
-      <header className="card-head">
-        <h2>Game subscriber · bản đồ trường</h2>
-        <p className="hint">
-          Subscriber thứ tư, thêm vào sau mà <b>không sửa Academic</b>: tự tạo queue <code>game.events</code> và bind vào
-          exchange. Mỗi sự kiện → một nhân vật tới trước tòa nhà học phần.
-        </p>
-      </header>
+    <AppWindow
+      app="Game"
+      role="subscriber"
+      badge={<code>student.enrolled</code>}
+      title="Bản đồ trường"
+      wide
+      hint={
+        <>
+          Subscriber thứ tư, thêm sau mà <b>không sửa Academic</b>: tự tạo queue <code>game.events</code> và chỉ bind{" "}
+          <code>student.enrolled</code> – sự kiện hủy không bao giờ tới đây. Mỗi lượt đăng ký → một nhân vật tới trước tòa
+          nhà học phần.
+        </>
+      }
+    >
       {walkers.length === 0 && (
         <p className="empty">
           Chưa có nhân vật nào. Chạy <code>go run ./cmd/game-sub</code> rồi gửi sự kiện ở kịch bản (ii).
@@ -74,7 +81,7 @@ export function CampusMap({ records }: { records: EvRecord[] }) {
                   y={62 + row * 20}
                   width={(bw - 24) / 4 - 8}
                   height={11}
-                  className="window"
+                  className="bwin"
                 />
               )),
             )}
@@ -106,6 +113,6 @@ export function CampusMap({ records }: { records: EvRecord[] }) {
           );
         })}
       </svg>
-    </section>
+    </AppWindow>
   );
 }
