@@ -106,9 +106,24 @@ export default function Dashboard() {
   const catalog = useCatalog(API);
   const [scenario, setScenario] = useState<Scenario>("work");
   const [tab, setTab] = useState<Tab>("check");
+  const [present, setPresent] = useState(false);
   useEffect(() => {
     if (window.location.hash === "#ii") setScenario("pubsub");
+    try {
+      setPresent(window.localStorage.getItem("present") === "1");
+    } catch {
+      // trình duyệt chặn lưu trữ: dùng mặc định
+    }
   }, []);
+  // Chế độ trình chiếu: phóng to cả trang để đọc được trên máy chiếu.
+  useEffect(() => {
+    document.documentElement.classList.toggle("present", present);
+    try {
+      window.localStorage.setItem("present", present ? "1" : "0");
+    } catch {
+      // bỏ qua
+    }
+  }, [present]);
   const choose = (s: Scenario) => {
     setScenario(s);
     window.history.replaceState(null, "", s === "pubsub" ? "#ii" : "#i");
@@ -137,6 +152,15 @@ export default function Dashboard() {
             <i />
             {CONN_TEXT[conn]}
           </span>
+          <button
+            type="button"
+            className={present ? "tb-link tb-toggle on" : "tb-link tb-toggle"}
+            aria-pressed={present}
+            title="Phóng to cả trang 125% cho máy chiếu"
+            onClick={() => setPresent((p) => !p)}
+          >
+            Trình chiếu
+          </button>
           <a className="tb-link" href={REPO} target="_blank" rel="noreferrer">
             Mã nguồn
           </a>

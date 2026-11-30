@@ -52,7 +52,10 @@ func (r *Relay) Notify() {
 func (r *Relay) Run(ctx context.Context) {
 	backoff := time.Second
 	for {
-		err := r.flush(ctx)
+		sent, err := r.flush(ctx)
+		if err == nil && sent == relayBatch {
+			continue // còn hàng: gửi lô tiếp ngay, không nghỉ
+		}
 		wait := relayInterval
 		if err != nil {
 			pending, _ := r.store.CountPending(ctx)
@@ -75,7 +78,7 @@ func (r *Relay) Run(ctx context.Context) {
 func (r *Relay) Drain(ctx context.Context) error {
 	backoff := time.Second
 	for {
-		err := r.flush(ctx)
+		_, err := r.flush(ctx)
 		if err == nil {
 			n, err := r.store.CountPending(ctx)
 			if err != nil {
@@ -98,31 +101,34 @@ func (r *Relay) Drain(ctx context.Context) error {
 	}
 }
 
-// flush gửi một lô thông điệp đang chờ. Trả lỗi ở thông điệp đầu tiên gửi không được.
-func (r *Relay) flush(ctx context.Context) error {
+// flush gửi một lô thông điệp đang chờ, trả về số thông điệp đã gửi.
+// Dừng và trả lỗi ở thông điệp đầu tiên gửi không được (giữ đúng thứ tự).
+func (r *Relay) flush(ctx context.Context) (int, error) {
 	msgs, err := r.store.ClaimPending(ctx, r.owner, relayBatch, relayLease)
 	if err != nil || len(msgs) == 0 {
-		return err
+		return 0, err
 	}
 	defer r.store.Release(context.Background(), r.owner) // trả lại phần chưa gửi nếu dừng giữa lô
 
 	declared := map[string]bool{}
+	sent := 0
 	for _, m := range msgs {
 		if !declared[m.Mode] {
 			if err := r.pub.Do(declareFor(m.Mode)); err != nil {
 				_ = r.store.MarkFailed(ctx, m.ID, err.Error())
-				return err
+				return sent, err
 			}
 			declared[m.Mode] = true
 		}
 		if err := r.pub.Publish(ctx, m.Exchange, m.RoutingKey, m.EventType, m.EventID, m.Body); err != nil {
 			_ = r.store.MarkFailed(ctx, m.ID, err.Error())
-			return fmt.Errorf("gửi %s: %w", m.EventID, err)
+			return sent, fmt.Errorf("gửi %s: %w", m.EventID, err)
 		}
 		if err := r.store.MarkPublished(ctx, m.ID); err != nil {
 			// Đã gửi nhưng không đánh dấu được: lần sau sẽ gửi lại (trùng) – phía nhận idempotent.
-			return fmt.Errorf("đánh dấu %s đã gửi: %w", m.EventID, err)
+			return sent, fmt.Errorf("đánh dấu %s đã gửi: %w", m.EventID, err)
 		}
+		sent++
 		r.evlog.Write(evidence.Record{
 			Service: "academic", Instance: "academic", Scenario: m.Mode, Status: evidence.Published,
 			EventID: m.EventID, EventType: m.EventType, StudentID: m.StudentID, CourseID: m.CourseID, Note: m.Note,
@@ -133,7 +139,7 @@ func (r *Relay) flush(ctx context.Context) error {
 		}
 		log.Printf("↑ %s  %s  SV %s  %s – broker đã xác nhận%s", m.EventID, m.EventType, m.StudentID, m.CourseID, late)
 	}
-	return nil
+	return sent, nil
 }
 
 // declareFor: khai báo nơi nhận trước khi gửi.

@@ -1,8 +1,10 @@
 # Kịch bản trình diễn – khoảng 12 phút
 
-**Chuẩn bị (trước giờ bảo vệ 10 phút):**
+**Chuẩn bị:**
 
-- Đức mở <https://thht27.dangpham.id.vn> (hoặc bản Vercel), tab (i). Bấm F11 cho toàn màn hình.
+- **30 phút trước:** Đăng reset dữ liệu demo để mọi số liệu bắt đầu từ 0 (dễ theo dõi hơn hàng trăm sự kiện cũ):
+  `ssh root@<ip VPS>` → `cd /root/thht-27 && bash scripts/reset-demo.sh --pm2`.
+- **10 phút trước:** Đức mở <https://thht27.dangpham.id.vn> (hoặc bản Vercel), tab (i), bấm nút **Trình chiếu** ở thanh trên (phóng to 125% cho máy chiếu), rồi F11.
 - Đăng mở terminal SSH vào VPS, gõ sẵn `pm2 ls` để kiểm tra 10 tiến trình `thht27-*` đều *online*.
 - Hùng mở sẵn `docs/evidence/summary.txt` và trang quản trị RabbitMQ (`ssh -L 15672:127.0.0.1:15672 root@<ip>` → http://localhost:15672).
 - Nếu mạng phòng thi yếu: chạy bản trên máy (`scripts/start-all.sh` + `cd web && npm run dev`).
@@ -48,6 +50,29 @@ Chỉ vào hai thẻ kịch bản ở đầu trang: **"mỗi thông điệp → 
    Đăng chạy `docker start nmtht-rabbitmq` → sau vài giây outbox về 0, worker tự kết nối lại, hóa đơn xuất hiện.
 3. **Xử lý trùng:** mở `docs/evidence/T11a-…txt` và `T11b-…txt`.
    > "Worker chết **sau** khi lập hóa đơn nhưng **trước** khi ack: không idempotent thì CSDL có 2 hóa đơn dù nhật ký báo đúng một lần (T11a); có idempotent thì lần giao lại bị nhận ra theo `event_id` (T11b)."
+
+## 4b. (Nếu còn thời gian) Viết subscriber mới ngay trước mặt thầy – Đăng (2 phút)
+
+Chứng minh trực tiếp yêu cầu "bổ sung một subscriber mà không sửa mã publisher". Cần máy có Go 1.25 và bản clone repo.
+
+```bash
+# 1. Đường hầm tới RabbitMQ trên VPS (broker chỉ nghe 127.0.0.1 trên VPS)
+ssh -N -L 5673:127.0.0.1:5672 root@<ip VPS> &
+
+# 2. Chép mẫu subscriber, sửa 3 dòng có ghi "ĐỔI"
+cp -r cmd/finance-sub cmd/audit-sub
+#    Service: "audit"   Queue: "audit.events"   BindingKey: "student.dropped"
+#    và dòng log thành: "  [kiểm toán] ghi nhận %s hủy %s"
+
+# 3. Chạy, trỏ vào broker trên VPS (mật khẩu: RABBITMQ_PASS trong /root/thht-27/.env)
+AMQP_URL="amqp://thht27:<mật khẩu>@localhost:5673/" LOG_DIR=/tmp/audit-logs go run ./cmd/audit-sub
+```
+
+> Đăng: "Một ứng dụng hoàn toàn mới, chạy trên máy em, tự tạo queue `audit.events` và đăng ký nhận sự kiện hủy. `git status` chỉ có thư mục `cmd/audit-sub` – Academic không đổi dòng nào."
+
+Đức mở tab **Topology** trên web: có thêm queue `audit.events`, binding `student.dropped`, 1 consumer; chỉ số "Subscriber online" thành 5/5. Đức bấm **Hủy** một học phần → terminal của audit in ra sự kiện; bấm **Đăng ký** → audit không nhận gì.
+
+Dọn sau buổi demo: Ctrl+C, `rm -rf cmd/audit-sub`, và trên VPS `docker exec nmtht-rabbitmq rabbitmqctl delete_queue audit.events` (queue durable vẫn còn sau khi audit tắt).
 
 ## 5. Kết – Hùng (1 phút)
 

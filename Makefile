@@ -8,7 +8,7 @@ APP_PATH ?= /root/thht-27
 SSH := ssh -i $(SSH_KEY) -o BatchMode=yes
 SCP := scp -i $(SSH_KEY) -o BatchMode=yes
 
-.PHONY: help test build web release run stop e2e deploy pdf fe-push fe-pull
+.PHONY: help test build web release run stop reset e2e deploy pdf fe-push fe-pull
 
 help: ## Liệt kê các lệnh
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-9s %s\n", $$1, $$2}'
@@ -37,6 +37,9 @@ run: build ## Chạy toàn bộ demo trên máy (Linux/macOS); web: cd web && np
 
 stop: ## Dừng demo trên máy
 	scripts/stop.sh
+
+reset: ## Xóa dữ liệu demo (queue, nhật ký, CSDL) rồi bật lại – trên VPS: bash scripts/reset-demo.sh --pm2
+	scripts/reset-demo.sh
 
 e2e: ## Kiểm thử tích hợp T1–T13 với RabbitMQ thật (xóa dữ liệu demo)
 	scripts/e2e.sh

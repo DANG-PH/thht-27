@@ -125,7 +125,7 @@ Khác biệt có chủ ý: dùng `signal.NotifyContext` truyền `ctx` xuống `
 ## 5. DevOps
 
 ```
-VPS 103.116.52.198 (dùng chung nhiều dự án)
+VPS <ip VPS> (dùng chung nhiều dự án)
 ├─ docker: nmtht-rabbitmq (127.0.0.1:5672, 15672), volume rabbitmq-data
 ├─ pm2 namespace thht27: academic(18027) dashboard(18028) W1 W2 W3 finance notification analytics game web(3027)
 ├─ /root/thht-27: git checkout + bin/ + web-dist/ + .env (mật khẩu RabbitMQ, không có trên git) + logs/ + state/

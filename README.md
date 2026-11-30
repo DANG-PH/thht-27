@@ -121,7 +121,7 @@ cd web && npm run dev              # http://localhost:3000
 | Thông điệp sai hợp đồng | Bấm "Thông điệp lỗi" | Chấm đỏ vào `academic.dead-letter` |
 | **RabbitMQ ngừng hẳn** | `docker compose stop rabbitmq`, bấm Đăng ký, rồi `docker compose start rabbitmq` | Đăng ký vẫn được nhận; "Outbox chờ gửi" tăng rồi về 0; worker tự kết nối lại |
 
-Dừng tất cả: `scripts/stop.sh`.
+Dừng tất cả: `scripts/stop.sh`. Xóa dữ liệu demo để bắt đầu lại từ 0: `make reset` (VPS: `bash scripts/reset-demo.sh --pm2`). Khi chiếu lên máy chiếu, bấm **Trình chiếu** ở thanh trên để phóng to trang 125%.
 
 ## Cách 2 – Demo bằng terminal (mọi hệ điều hành)
 

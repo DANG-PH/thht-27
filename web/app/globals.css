@@ -208,6 +208,25 @@ code {
   color: var(--text);
 }
 
+.tb-toggle {
+  font: inherit;
+  font-size: 13px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+}
+
+.tb-toggle.on {
+  border-color: var(--line-strong);
+  background: var(--subtle);
+  color: var(--text);
+}
+
+/* Chế độ trình chiếu: chữ 13–14px khó đọc trên máy chiếu → phóng to cả trang (kể cả sơ đồ SVG). */
+html.present {
+  zoom: 1.25;
+}
+
 /* ---------- Trang ---------- */
 .page {
   max-width: 1360px;
