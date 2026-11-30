@@ -39,7 +39,10 @@ export function RegistrationPortal({ api, scenario, catalog }: { api: string; sc
         const r = data as SendResult;
         const ids = r.event_ids;
         const label = ids.length === 1 ? ids[0] : `${ids.length} thông điệp (${ids[0]} … ${ids[ids.length - 1]})`;
-        setMsg({ ok: true, text: `Đã phát ${label} → ${r.target}. Broker đã xác nhận (publisher confirm).` });
+        setMsg({
+          ok: true,
+          text: `Đã ghi ${label} vào CSDL + outbox của Academic (HTTP ${res.status}). Relay gửi tới ${r.target}, chờ broker xác nhận.`,
+        });
       }
     } catch (e) {
       setMsg({ ok: false, text: `Không gọi được máy chủ: ${String(e)}` });

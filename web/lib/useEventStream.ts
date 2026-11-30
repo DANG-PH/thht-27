@@ -13,6 +13,7 @@ interface State {
   records: EvRecord[];
   queues: QueueInfo[];
   bindings: BindingInfo[];
+  outboxPending: number;
   queuesError?: string;
   // Tăng mỗi khi nhận lại toàn bộ lịch sử (snapshot/reset): sơ đồ luồng dựa vào đây để chỉ
   // vẽ gói tin chạy cho bản ghi MỚI, không vẽ lại cả lịch sử.
@@ -42,6 +43,7 @@ function reducer(state: State, action: Action): State {
         ...state,
         queues: action.payload.queues ?? [],
         bindings: action.payload.bindings ?? state.bindings,
+        outboxPending: action.payload.outbox_pending ?? -1,
         queuesError: action.payload.error,
       };
   }
@@ -53,6 +55,7 @@ export function useEventStream(apiBase: string) {
     records: [],
     queues: [],
     bindings: [],
+    outboxPending: -1,
     version: 0,
   });
 

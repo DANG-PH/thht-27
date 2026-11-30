@@ -18,7 +18,8 @@ import (
 type Status string
 
 const (
-	Published    Status = "published"     // Academic gửi thành công (broker đã xác nhận)
+	Queued       Status = "queued"        // Academic đã ghi sự kiện vào outbox (CSDL), chờ relay gửi
+	Published    Status = "published"     // relay của Academic gửi thành công (broker đã xác nhận)
 	Received     Status = "received"      // consumer nhận, bắt đầu xử lý
 	Processed    Status = "processed"     // xử lý xong và đã ack
 	Rejected     Status = "rejected"      // sai hợp đồng → dead-letter queue

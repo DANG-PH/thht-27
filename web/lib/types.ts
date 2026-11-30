@@ -1,6 +1,7 @@
 // Kiểu dữ liệu nhận từ Dashboard API. EvRecord khớp với evidence.Record bên Go.
 
 export type Status =
+  | "queued" // Academic đã ghi vào outbox, chờ relay gửi
   | "published"
   | "received"
   | "processed"
@@ -46,6 +47,7 @@ export interface QueuesPayload {
   queues: QueueInfo[];
   bindings?: BindingInfo[];
   error?: string;
+  outbox_pending?: number; // -1 = không hỏi được Academic
 }
 
 export type ConnState = "connecting" | "open" | "error";

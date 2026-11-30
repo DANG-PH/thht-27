@@ -19,7 +19,9 @@ services:
       - rabbitmq-data:/var/lib/rabbitmq
       - ./rabbitmq/demo.conf:/etc/rabbitmq/conf.d/90-demo.conf:ro
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      # check_running: chỉ "khỏe" khi ứng dụng RabbitMQ đã chạy hẳn (ping trả lời sớm hơn,
+      # lúc broker chưa nhận lệnh/kết nối – test khởi động lại sẽ đọc số liệu quá sớm).
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
       interval: 5s
       timeout: 5s
       retries: 20

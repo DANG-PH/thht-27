@@ -85,6 +85,24 @@ queues() {
 	docker exec "$RABBIT" rabbitmqctl list_queues -q name messages_ready messages_unacknowledged consumers | column -t
 }
 
+# wait_broker: chờ tới khi broker thật sự nhận lệnh (healthcheck có thể báo sống sớm hơn)
+wait_broker() {
+	local i
+	docker compose up -d --wait >/dev/null 2>&1
+	for ((i = 0; i < 60; i++)); do
+		docker exec "$RABBIT" rabbitmqctl -q list_queues name >/dev/null 2>&1 && return 0
+		sleep 0.5
+	done
+	echo "  (RabbitMQ chưa sẵn sàng sau 30 giây)"
+	return 1
+}
+
+# restart_broker: khởi động lại RabbitMQ và chờ sẵn sàng
+restart_broker() {
+	docker compose restart rabbitmq >/dev/null 2>&1
+	wait_broker
+}
+
 # queue_field <queue> <cột>: một giá trị của một queue (cột: messages_ready, consumers, ...)
 queue_field() {
 	docker exec "$RABBIT" rabbitmqctl list_queues -q name "$2" | awk -v q="$1" '$1 == q { print $2 }'
@@ -223,8 +241,7 @@ before=$(queue_field finance.work messages_ready)
 	echo "--- Sau khi gửi, chưa có worker nào (finance.work phải có 5 thông điệp Ready):"
 	queues
 } >>"$F"
-docker compose restart rabbitmq >/dev/null 2>&1
-docker compose up -d --wait >/dev/null 2>&1
+restart_broker
 after=$(queue_field finance.work messages_ready)
 {
 	echo
@@ -308,8 +325,7 @@ header "$F" "T12 – W1, W2 đang chạy; khởi động lại RabbitMQ; gửi t
 start W1 bin/finance-worker -id W1 -delay 100ms
 start W2 bin/finance-worker -id W2 -delay 100ms
 wait_consumers finance.work 2 >/dev/null
-docker compose restart rabbitmq >/dev/null 2>&1
-docker compose up -d --wait >/dev/null 2>&1
+restart_broker
 wait_consumers finance.work 2
 reconnected=$?
 run=$(send -mode work -n 6)
@@ -324,6 +340,47 @@ rc=$?
 grep -q "ĐÃ KẾT NỐI LẠI" "$RUN/W1.out" || rc=1
 result T12 $rc "Broker khởi động lại: worker tự kết nối lại, không cần khởi động lại tiến trình (lần gửi $run)"
 stop W1 W2
+
+# ---------------------------------------------------------------------------
+title "T13 – RabbitMQ ngừng: Academic vẫn nhận đăng ký (Transactional Outbox), broker sống lại thì gửi bù"
+F=$EVID/T13-outbox.txt
+header "$F" "T13 – Dừng RabbitMQ, gọi POST /api/enroll của Academic, xem outbox, bật lại RabbitMQ"
+ACAD=127.0.0.1:18199
+start W1 bin/finance-worker -id W1 -delay 100ms
+wait_consumers finance.work 1 >/dev/null
+start academic-http bin/academic -serve "$ACAD"
+for _ in $(seq 1 40); do curl -fs "http://$ACAD/api/health" >/dev/null && break; sleep 0.25; done
+docker compose stop rabbitmq >/dev/null 2>&1
+resp=$(curl -s -w '\n%{http_code}' -X POST -H 'content-type: application/json' -d '{"mode":"work","n":4}' "http://$ACAD/api/enroll")
+code=$(echo "$resp" | tail -1)
+run=$(echo "$resp" | head -1 | python3 -c 'import json, sys; print(json.load(sys.stdin).get("run", ""))' 2>/dev/null)
+sleep 3
+pending=$(curl -s "http://$ACAD/api/outbox" | python3 -c 'import json, sys; print(json.load(sys.stdin)["pending"])' 2>/dev/null)
+{
+	echo "--- RabbitMQ đã dừng. Gọi POST /api/enroll {\"mode\":\"work\",\"n\":4}:"
+	echo "HTTP $code  $(echo "$resp" | head -1)"
+	echo
+	echo "--- 3 giây sau, broker vẫn ngừng: GET /api/outbox → pending = $pending"
+	echo
+	echo "--- Log Academic trong lúc broker ngừng (relay thử lại, chờ tăng dần):"
+	grep -h "outbox:" "$RUN/academic-http.out" | head -5
+	echo
+} >>"$F"
+wait_broker
+wait_verify work "$run" 45 "$F"
+rc=$?
+[ "$code" = "202" ] && [ "$pending" = "4" ] || rc=1
+{
+	echo
+	echo "--- Log Academic sau khi broker sống lại (gửi bù từ outbox):"
+	grep -h "gửi bù\|broker đã xác nhận" "$RUN/academic-http.out" | tail -5
+	echo
+	echo "--- W1 tự kết nối lại:"
+	grep -h "mất kết nối\|ĐÃ KẾT NỐI LẠI" "$RUN/W1.out" | tail -3
+} >>"$F"
+grep -q "gửi bù" "$RUN/academic-http.out" || rc=1
+result T13 $rc "Broker ngừng: Academic vẫn nhận đăng ký (HTTP $code, outbox giữ $pending sự kiện), broker sống lại thì gửi bù đủ (lần gửi $run)"
+stop academic-http W1
 
 # ---------------------------------------------------------------------------
 title "T4 – Kịch bản (ii): Finance, Notification, Analytics mỗi bên một bản sao"

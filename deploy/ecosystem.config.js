@@ -38,6 +38,8 @@ const common = {
   LOG_DIR: path.join(root, "logs"),
   // CSDL SQLite của Finance (hóa đơn + bảng chống trùng), dùng chung cho W1–W3.
   FINANCE_DB: path.join(root, "state", "finance.db"),
+  // CSDL SQLite của Academic (lượt đăng ký + outbox).
+  ACADEMIC_DB: path.join(root, "state", "academic.db"),
 };
 
 // Một chương trình Go đã build sẵn trong bin/. pm2 tự chạy lại khi tiến trình chết

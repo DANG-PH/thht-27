@@ -1,4 +1,5 @@
-// Package academic chứa nghiệp vụ phát sự kiện của Academic (Producer).
+// Package academic chứa nghiệp vụ của Academic (Producer): nhận lượt đăng ký, ghi vào CSDL kèm outbox,
+// và Relay gửi outbox lên RabbitMQ.
 //
 // Dùng chung cho hai cách chạy: dòng lệnh (gửi một lần rồi thoát) và dịch vụ HTTP (trang web bấm nút gửi).
 // Academic chỉ biết NƠI GỬI (queue finance.work hoặc exchange academic.events),
@@ -19,8 +20,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	amqp "github.com/rabbitmq/amqp091-go"
 
 	"nmtht/chude07/internal/event"
 	"nmtht/chude07/internal/evidence"
@@ -92,18 +91,24 @@ func buildCatalog(rows []Enrollment) Catalog {
 	return c
 }
 
-// Result trả về mã lần gửi và các event ID đã được broker xác nhận.
+// Result trả về mã lần gửi và các event ID đã ghi vào outbox (relay sẽ publish).
 type Result struct {
 	Run      string   `json:"run"`
 	Mode     string   `json:"mode"`
 	Target   string   `json:"target"`
 	EventIDs []string `json:"event_ids"`
+	Queued   bool     `json:"queued"` // luôn true: đã ghi outbox, gửi lên broker là việc của Relay
 }
 
-// Sender phát sự kiện qua RabbitMQ (publisher confirm, tự kết nối lại).
+// Notifier: thứ cần đánh thức khi có thông điệp mới trong outbox (Relay).
+type Notifier interface{ Notify() }
+
+// Sender ghi lượt đăng ký và sự kiện vào CSDL Academic (Transactional Outbox – xem outbox.go).
+// Sender KHÔNG nói chuyện với RabbitMQ: broker ngừng thì Academic vẫn nhận đăng ký bình thường.
 type Sender struct {
-	mu    sync.Mutex // gửi tuần tự trên một channel, kể cả khi nhiều yêu cầu HTTP tới cùng lúc
-	pub   *rabbitmq.Publisher
+	mu    sync.Mutex // một yêu cầu một lúc: giữ thứ tự sự kiện và con trỏ dữ liệu "next"
+	store Store
+	relay Notifier
 	evlog *evidence.Log
 	rows  []Enrollment
 	next  int // dòng dữ liệu tiếp theo: mỗi lần gửi lấy các sinh viên kế tiếp
@@ -113,11 +118,11 @@ type Sender struct {
 	courses  map[string]Course
 }
 
-func NewSender(pub *rabbitmq.Publisher, evlog *evidence.Log, rows []Enrollment) (*Sender, error) {
+func NewSender(store Store, relay Notifier, evlog *evidence.Log, rows []Enrollment) (*Sender, error) {
 	if len(rows) == 0 {
 		return nil, errors.New("không có dữ liệu giả lập")
 	}
-	s := &Sender{pub: pub, evlog: evlog, rows: rows, catalog: buildCatalog(rows),
+	s := &Sender{store: store, relay: relay, evlog: evlog, rows: rows, catalog: buildCatalog(rows),
 		students: map[string]Student{}, courses: map[string]Course{}}
 	for _, st := range s.catalog.Students {
 		s.students[st.ID] = st
@@ -143,21 +148,13 @@ func (s *Sender) Send(ctx context.Context, req Request) (Result, error) {
 	}
 
 	var exchange, routingKey, target string
-	var declare func(ch *amqp.Channel) error
 	if req.Mode == evidence.ScenarioWork {
 		// Default exchange: routing key chính là tên queue đích.
 		exchange, routingKey, target = "", rabbitmq.WorkQueue, "queue "+rabbitmq.WorkQueue
-		// Khai báo queue trước khi gửi: worker chưa bật thì thông điệp vẫn nằm chờ trong queue.
-		declare = func(ch *amqp.Channel) error { return rabbitmq.DeclareQueue(ch, rabbitmq.WorkQueue) }
 	} else {
 		// Routing key = tên sự kiện. Exchange topic so khớp key này với binding của từng subscriber.
 		exchange, routingKey = rabbitmq.EventsExchange, evType
 		target = "exchange " + rabbitmq.EventsExchange + " (routing key " + routingKey + ")"
-		// Chỉ khai báo exchange. Queue của từng subscriber do subscriber tự tạo.
-		declare = rabbitmq.DeclareEventsExchange
-	}
-	if err := s.pub.Do(declare); err != nil {
-		return Result{}, err
 	}
 
 	// Chọn các lượt đăng ký sẽ gửi.
@@ -187,15 +184,19 @@ func (s *Sender) Send(ctx context.Context, req Request) (Result, error) {
 		}
 	}
 
-	res := Result{Run: newRunID(), Mode: req.Mode, Target: target, EventIDs: []string{}}
-	log.Printf("lần gửi %s: %d sự kiện → %s", res.Run, len(batch), target)
+	res := Result{Run: newRunID(), Mode: req.Mode, Target: target, EventIDs: []string{}, Queued: true}
+	log.Printf("lần gửi %s: %d sự kiện → outbox → %s", res.Run, len(batch), target)
 
+	// Mỗi sự kiện: một lượt đăng ký (dữ liệu gốc của Academic) + một thông điệp outbox.
+	now := time.Now()
+	var regs []Registration
+	var msgs []OutboxMessage
 	for i, row := range batch {
 		ev := event.Event{
 			EventID:       fmt.Sprintf("ev-%s-%03d", res.Run, i+1),
 			EventType:     evType,
 			SchemaVersion: event.SchemaVersion,
-			OccurredAt:    time.Now().UTC(),
+			OccurredAt:    now.UTC(),
 			StudentID:     row.StudentID,
 			FullName:      row.FullName,
 			CourseID:      row.CourseID,
@@ -207,14 +208,45 @@ func (s *Sender) Send(ctx context.Context, req Request) (Result, error) {
 		if err != nil {
 			return res, err
 		}
-		rec := evidence.Record{EventID: ev.EventID, EventType: evType, StudentID: ev.StudentID, CourseID: ev.CourseID}
-		if err := s.publish(ctx, req.Mode, exchange, routingKey, body, rec); err != nil {
-			return res, err
-		}
-		res.EventIDs = append(res.EventIDs, ev.EventID)
-		log.Printf("↑ %s  %s  SV %s  %s (%d TC) – broker đã xác nhận", ev.EventID, evType, ev.StudentID, ev.CourseID, ev.Credits)
+		regs = append(regs, Registration{EventID: ev.EventID, EventType: evType, StudentID: ev.StudentID, CourseID: ev.CourseID, CreatedAt: now})
+		msgs = append(msgs, OutboxMessage{EventID: ev.EventID, EventType: evType, Mode: req.Mode, Exchange: exchange,
+			RoutingKey: routingKey, Body: body, StudentID: ev.StudentID, CourseID: ev.CourseID, CreatedAt: now})
+	}
+	if req.Bad || req.BadOnly {
+		id := fmt.Sprintf("ev-%s-bad", res.Run)
+		// Thiếu student_id, course_id và số tín chỉ âm: vi phạm hợp đồng thông điệp.
+		body := []byte(fmt.Sprintf(`{"event_id":%q,"event_type":%q,"credits":-1}`, id, evType))
+		msgs = append(msgs, OutboxMessage{EventID: id, EventType: evType, Mode: req.Mode, Exchange: exchange,
+			RoutingKey: routingKey, Body: body, Note: evidence.NoteMalformed, CreatedAt: now})
+		log.Printf("  %s: thông điệp SAI hợp đồng – để kiểm thử tình huống lỗi", id)
+	}
 
-		if req.Interval > 0 && i < len(batch)-1 {
+	// Ghi theo từng nhóm: mặc định cả lần gửi trong MỘT transaction; có Interval thì từng sự kiện một.
+	step := len(msgs)
+	if req.Interval > 0 {
+		step = 1
+	}
+	for start := 0; start < len(msgs); start += step {
+		end := min(start+step, len(msgs))
+		var part []Registration
+		for _, r := range regs {
+			for _, m := range msgs[start:end] {
+				if r.EventID == m.EventID {
+					part = append(part, r)
+				}
+			}
+		}
+		if err := s.store.SaveWithOutbox(ctx, part, msgs[start:end]); err != nil {
+			return res, fmt.Errorf("ghi CSDL Academic: %w", err)
+		}
+		for _, m := range msgs[start:end] {
+			res.EventIDs = append(res.EventIDs, m.EventID)
+			s.evlog.Write(evidence.Record{Service: "academic", Instance: "academic", Scenario: req.Mode,
+				Status: evidence.Queued, EventID: m.EventID, EventType: m.EventType, StudentID: m.StudentID,
+				CourseID: m.CourseID, Note: m.Note})
+		}
+		s.relay.Notify()
+		if req.Interval > 0 && end < len(msgs) {
 			select {
 			case <-ctx.Done():
 				return res, ctx.Err()
@@ -222,28 +254,7 @@ func (s *Sender) Send(ctx context.Context, req Request) (Result, error) {
 			}
 		}
 	}
-
-	if req.Bad || req.BadOnly {
-		id := fmt.Sprintf("ev-%s-bad", res.Run)
-		// Thiếu student_id, course_id và số tín chỉ âm: vi phạm hợp đồng thông điệp.
-		body := []byte(fmt.Sprintf(`{"event_id":%q,"event_type":%q,"credits":-1}`, id, evType))
-		if err := s.publish(ctx, req.Mode, exchange, routingKey, body, evidence.Record{EventID: id, EventType: evType, Note: evidence.NoteMalformed}); err != nil {
-			return res, err
-		}
-		res.EventIDs = append(res.EventIDs, id)
-		log.Printf("↑ %s  (thông điệp SAI hợp đồng – để kiểm thử tình huống lỗi)", id)
-	}
 	return res, nil
-}
-
-// publish gửi một thông điệp, chờ broker xác nhận, rồi mới ghi bản ghi "published".
-func (s *Sender) publish(ctx context.Context, mode, exchange, routingKey string, body []byte, rec evidence.Record) error {
-	if err := s.pub.Publish(ctx, exchange, routingKey, rec.EventType, rec.EventID, body); err != nil {
-		return fmt.Errorf("gửi %s thất bại: %w", rec.EventID, err)
-	}
-	rec.Service, rec.Instance, rec.Scenario, rec.Status = "academic", "academic", mode, evidence.Published
-	s.evlog.Write(rec)
-	return nil
 }
 
 // LoadEnrollments đọc file CSV dữ liệu giả lập.

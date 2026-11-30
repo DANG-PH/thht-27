@@ -49,7 +49,7 @@ func main() {
 
 	h := newHub()
 	go runTailer(ctx, cfg.LogDir, h)
-	go runQueuePoller(ctx, h, *mgmtURL, cfg.Mgmt.User, cfg.Mgmt.Pass)
+	go runQueuePoller(ctx, h, *mgmtURL, cfg.Mgmt.User, cfg.Mgmt.Pass, strings.TrimRight(*academicURL, "/"))
 
 	s := &server{
 		hub:         h,

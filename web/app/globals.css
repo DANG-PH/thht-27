@@ -421,7 +421,7 @@ h1 {
 .stats {
   margin: 0;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -1683,6 +1683,10 @@ td.skip {
   margin-right: 4px;
 }
 
+.status.queued {
+  background: var(--surface-3);
+  color: var(--producer);
+}
 .status.published {
   background: var(--producer-soft);
   color: var(--producer);
@@ -1765,7 +1769,7 @@ td.skip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .stats {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 

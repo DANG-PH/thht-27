@@ -31,6 +31,20 @@ type queuesPayload struct {
 	Queues   []queueInfo   `json:"queues"`
 	Bindings []bindingInfo `json:"bindings"`
 	Error    string        `json:"error,omitempty"`
+
+	// OutboxPending: số sự kiện Academic đã nhận nhưng chưa gửi được lên broker (-1 = không hỏi được Academic).
+	OutboxPending int `json:"outbox_pending"`
+}
+
+// fetchOutbox hỏi Academic còn bao nhiêu sự kiện nằm trong outbox.
+func fetchOutbox(ctx context.Context, client *http.Client, academicURL string) int {
+	var out struct {
+		Pending int `json:"pending"`
+	}
+	if _, err := getJSON(ctx, client, academicURL+"/api/outbox", "", "", &out); err != nil {
+		return -1
+	}
+	return out.Pending
 }
 
 // getJSON gọi một endpoint của Management API. notFound = true khi đối tượng chưa tồn tại (HTTP 404).
@@ -39,7 +53,9 @@ func getJSON(ctx context.Context, client *http.Client, url, user, pass string, o
 	if err != nil {
 		return false, err
 	}
-	req.SetBasicAuth(user, pass)
+	if user != "" {
+		req.SetBasicAuth(user, pass)
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return false, err
@@ -91,8 +107,9 @@ func fetchBindings(ctx context.Context, client *http.Client, base, user, pass st
 	return out, nil
 }
 
-// runQueuePoller hỏi số liệu queue mỗi giây và phát cho trình duyệt khi có thay đổi.
-func runQueuePoller(ctx context.Context, h *hub, base, user, pass string) {
+// runQueuePoller hỏi số liệu queue, binding (Management API) và outbox (Academic) mỗi giây,
+// phát cho trình duyệt khi có thay đổi.
+func runQueuePoller(ctx context.Context, h *hub, base, user, pass, academicURL string) {
 	client := &http.Client{Timeout: 3 * time.Second}
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
@@ -106,8 +123,9 @@ func runQueuePoller(ctx context.Context, h *hub, base, user, pass string) {
 			p.Bindings, err = fetchBindings(ctx, client, base, user, pass)
 		}
 		if err != nil {
-			p.Error = "không đọc được RabbitMQ Management API: " + err.Error()
+			p.Error = "không đọc được RabbitMQ Management API (broker đang ngừng?): " + err.Error()
 		}
+		p.OutboxPending = fetchOutbox(ctx, client, academicURL)
 		if b, err := json.Marshal(p); err == nil {
 			h.publishQueues(b)
 		}

@@ -128,12 +128,14 @@ export function FlowDiagram({
   version,
   queues,
   bindings,
+  outboxPending,
 }: {
   scenario: Scenario;
   records: EvRecord[];
   version: number;
   queues: Map<string, QueueInfo>;
   bindings: BindingInfo[];
+  outboxPending: number;
 }) {
   // Các consumer có trên sơ đồ: mặc định + những cái đã xuất hiện trong nhật ký.
   const names = useMemo(() => {
@@ -248,7 +250,8 @@ export function FlowDiagram({
 
         {/* ---- Academic ---- */}
         <NodeBox box={lay.academic} kind="producer" title="Academic" tag="PRODUCER"
-          sub={scenario === "work" ? "→ queue finance.work" : "→ exchange, key = loại sự kiện"}>
+          state={outboxPending > 0 ? "busy" : undefined}
+          sub={outboxPending > 0 ? `outbox: ${outboxPending} chờ gửi bù` : "CSDL + outbox → relay"}>
           <tspan className="node-big">{stats.published}</tspan>
           <tspan className="node-dim"> sự kiện đã gửi</tspan>
         </NodeBox>

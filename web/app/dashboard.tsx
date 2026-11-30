@@ -58,10 +58,10 @@ const SCENARIOS: Record<
         local: "scripts/stop.sh W1 W2 W3",
       },
       {
-        title: "RabbitMQ khởi động lại",
-        how: "Queue durable + message persistent nên thông điệp còn nguyên; worker tự kết nối lại sau vài giây, không phải bật lại tiến trình.",
-        vps: "docker restart nmtht-rabbitmq",
-        local: "docker compose restart rabbitmq",
+        title: "RabbitMQ ngừng hẳn",
+        how: "Dừng broker rồi bấm Đăng ký: Academic vẫn nhận (ghi CSDL + outbox), ô “Outbox chờ gửi” tăng. Bật lại: relay gửi bù, worker tự kết nối lại và xử lý đủ.",
+        vps: "docker stop nmtht-rabbitmq  …  docker start nmtht-rabbitmq",
+        local: "docker compose stop rabbitmq  …  docker compose start rabbitmq",
       },
       {
         title: "Thông điệp sai hợp đồng",
@@ -101,7 +101,7 @@ const SCENARIOS: Record<
 type Tab = "check" | "topology" | "log";
 
 export default function Dashboard() {
-  const { conn, records, queues, bindings, queuesError, version } = useEventStream(API);
+  const { conn, records, queues, bindings, outboxPending, queuesError, version } = useEventStream(API);
   const catalog = useCatalog(API);
   const [scenario, setScenario] = useState<Scenario>("work");
   const [tab, setTab] = useState<Tab>("check");
@@ -193,6 +193,12 @@ export default function Dashboard() {
               <Stat label="Subscriber online" value={`${online}/${subQueues.length}`} tone="consumer" />
             )}
             <Stat label="Giao lại" value={k.redelivered} tone="warn" hint="RabbitMQ giao lại thông điệp chưa được ack" />
+            <Stat
+              label="Outbox chờ gửi"
+              value={outboxPending < 0 ? "–" : outboxPending}
+              tone={outboxPending > 0 ? "warn" : "producer"}
+              hint="Sự kiện Academic đã nhận nhưng chưa gửi được lên broker (Transactional Outbox)"
+            />
           </dl>
         </div>
       </header>
@@ -227,7 +233,14 @@ export default function Dashboard() {
               </span>
             </div>
           </header>
-          <FlowDiagram scenario={scenario} records={records} version={version} queues={queueMap} bindings={bindings} />
+          <FlowDiagram
+            scenario={scenario}
+            records={records}
+            version={version}
+            queues={queueMap}
+            bindings={bindings}
+            outboxPending={outboxPending}
+          />
           <p className="flow-note">
             Gói tin và số “đã xử lý” lấy từ nhật ký của từng ứng dụng (tức thời). Ready / Unacked / Consumer và binding lấy từ
             RabbitMQ Management API (cập nhật mỗi giây).

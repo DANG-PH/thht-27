@@ -16,10 +16,11 @@ import (
 //	POST /api/enroll    body {"mode":"work|pubsub","type":"enrolled|dropped","n":5,"bad":false,
 //	                          "student_id":"SV001","course_id":"TH301","bad_only":false}
 //	GET  /api/catalog   danh mục sinh viên / học phần (cho cổng đăng ký trên web)
+//	GET  /api/outbox    số sự kiện còn chờ gửi trong outbox
 //	GET  /api/health    kiểm tra sống
 //
-// Handler chỉ đổi HTTP ↔ Request/Result; nghiệp vụ gửi nằm trong Sender.Send.
-func NewHandler(sender *Sender) http.Handler {
+// Handler chỉ đổi HTTP ↔ Request/Result; nghiệp vụ nằm trong Sender.Send.
+func NewHandler(sender *Sender, store Store) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/enroll", func(w http.ResponseWriter, r *http.Request) {
 		var req Request
@@ -32,15 +33,24 @@ func NewHandler(sender *Sender) http.Handler {
 		case errors.Is(err, ErrInvalidRequest):
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		case err != nil:
-			// Lỗi phía broker (RabbitMQ đang dừng...). Đây là điểm yếu của mọi kiến trúc dùng broker:
-			// broker ngừng thì producer không gửi được. Trả kèm các sự kiện đã gửi được trước khi lỗi.
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error(), "partial": res})
+			// Chỉ còn lỗi CSDL của chính Academic. Broker ngừng KHÔNG làm yêu cầu lỗi: sự kiện nằm
+			// trong outbox, Relay gửi bù khi broker sống lại.
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error(), "partial": res})
 		default:
-			writeJSON(w, http.StatusOK, res)
+			// 202 Accepted: đã nhận và lưu bền; việc gửi lên broker diễn ra ngay sau đó (bất đồng bộ).
+			writeJSON(w, http.StatusAccepted, res)
 		}
 	})
 	mux.HandleFunc("GET /api/catalog", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, sender.Catalog())
+	})
+	mux.HandleFunc("GET /api/outbox", func(w http.ResponseWriter, r *http.Request) {
+		n, err := store.CountPending(r.Context())
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]int{"pending": n})
 	})
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})

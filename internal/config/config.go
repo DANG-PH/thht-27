@@ -29,6 +29,9 @@ type Config struct {
 	// FinanceDB: file CSDL SQLite của Finance (hóa đơn + bảng event_id đã xử lý).
 	FinanceDB string
 
+	// AcademicDB: file CSDL SQLite của Academic (lượt đăng ký + outbox).
+	AcademicDB string
+
 	// Mgmt: RabbitMQ Management API – Dashboard dùng để đọc số liệu queue và binding.
 	Mgmt MgmtConfig
 }
@@ -51,8 +54,9 @@ func Load() (*Config, error) {
 	cfg := &Config{
 		AMQPURL: getEnv("AMQP_URL", fmt.Sprintf("amqp://%s:%s@localhost:%s/",
 			url.QueryEscape(user), url.QueryEscape(pass), getEnv("AMQP_PORT", "5672"))),
-		LogDir:    getEnv("LOG_DIR", "logs"),
-		FinanceDB: getEnv("FINANCE_DB", "state/finance.db"),
+		LogDir:     getEnv("LOG_DIR", "logs"),
+		FinanceDB:  getEnv("FINANCE_DB", "state/finance.db"),
+		AcademicDB: getEnv("ACADEMIC_DB", "state/academic.db"),
 		Mgmt: MgmtConfig{
 			URL:  getEnv("MGMT_URL", "http://127.0.0.1:"+getEnv("MGMT_PORT", "15672")),
 			User: getEnv("MGMT_USER", user),
