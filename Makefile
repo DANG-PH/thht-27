@@ -8,7 +8,7 @@ APP_PATH ?= /root/thht-27
 SSH := ssh -i $(SSH_KEY) -o BatchMode=yes
 SCP := scp -i $(SSH_KEY) -o BatchMode=yes
 
-.PHONY: help test build web release run stop e2e deploy
+.PHONY: help test build web release run stop e2e deploy pdf
 
 help: ## Liệt kê các lệnh
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-9s %s\n", $$1, $$2}'
@@ -38,7 +38,7 @@ run: build ## Chạy toàn bộ demo trên máy (Linux/macOS); web: cd web && np
 stop: ## Dừng demo trên máy
 	scripts/stop.sh
 
-e2e: ## Kiểm thử tích hợp T1–T9 với RabbitMQ thật (xóa dữ liệu demo)
+e2e: ## Kiểm thử tích hợp T1–T13 với RabbitMQ thật (xóa dữ liệu demo)
 	scripts/e2e.sh
 
 deploy: release ## Deploy thủ công lên VPS: make deploy VPS=root@<ip>
@@ -46,3 +46,6 @@ deploy: release ## Deploy thủ công lên VPS: make deploy VPS=root@<ip>
 	$(SSH) $(VPS) 'test -d $(APP_PATH)/.git || git clone https://github.com/DANG-PH/thht-27.git $(APP_PATH); mkdir -p $(APP_PATH)/.deploy-tmp'
 	$(SCP) release.tar.gz $(VPS):$(APP_PATH)/.deploy-tmp/release.tar.gz
 	$(SSH) $(VPS) 'set -e; cd $(APP_PATH); git fetch -q origin main; git reset -q --hard origin/main; bash scripts/deploy-remote.sh .deploy-tmp/release.tar.gz'
+
+pdf: ## Xuất tài liệu học docs/hoc-tap/*.md ra PDF (cần python3-markdown, Chrome)
+	python3 docs/hoc-tap/build-pdf.py

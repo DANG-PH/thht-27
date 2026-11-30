@@ -1,0 +1,39 @@
+# T11a – W1 -crash-after 2 -idempotent=false; W2 -idempotent=false; gửi 6 sự kiện
+# Chạy lúc: 2026-11-30 12:21:48 +07
+
+$ go run ./cmd/verify -scenario work -run 7f68
+KỊCH BẢN (i) – MESSAGE QUEUE – lần gửi 7f68: 6 sự kiện hợp lệ, 0 sai hợp đồng
+
+EVENT ID     HÓA ĐƠN TRONG CSDL  ACK XONG BỞI  DIỄN BIẾN (nhật ký)
+ev-7f68-001  1 (W2)              W2            W2:received → W2:processed
+ev-7f68-002  1 (W1)              W1            W1:received → W1:processed
+ev-7f68-003  1 (W2)              W2            W2:received → W2:processed
+ev-7f68-004  2 (W1, W2) ✗        W2            W1:received → W2:received(giao lại) → W2:processed(giao lại)
+ev-7f68-005  1 (W2)              W2            W2:received → W2:processed
+ev-7f68-006  1 (W2)              W2            W2:received → W2:processed
+
+Phân tải (theo ack):
+  W1     1 sự kiện
+  W2     5 sự kiện
+
+Theo nhật ký – xử lý thành công đúng 1 lần: 6/6
+Chưa được xử lý: –
+Xử lý nhiều hơn 1 lần: –
+Được RabbitMQ giao lại: ev-7f68-004
+Nhận trùng, bị chặn nhờ idempotent (event_id đã xử lý): –
+Theo CSDL Finance – sự kiện có đúng 1 hóa đơn: 5/6
+Hóa đơn trùng hoặc thiếu: ev-7f68-004 có 2 hóa đơn
+
+KẾT LUẬN: KHÔNG ĐẠT – nhật ký ack trông đúng nhưng CSDL có hóa đơn LẬP TRÙNG:
+  worker lập hóa đơn xong rồi chết trước khi ack → RabbitMQ giao lại → worker khác lập lần nữa.
+  Cách chữa: consumer idempotent (finance-worker -idempotent=true).
+
+--- Log của W1 (chết sau khi lập hóa đơn):
+[W1] 12:21:51.741312   lập hóa đơn HĐ-7F68-002: SV SV002 – TH301, 3 TC = 1350000 đ (ghi vào state/finance.db)
+[W1] 12:21:51.945441   lập hóa đơn HĐ-7F68-004: SV SV004 – CS102, 2 TC = 900000 đ (ghi vào state/finance.db)
+[W1] 12:21:51.945499 SỰ CỐ GIẢ LẬP: tiến trình chết SAU khi lập hóa đơn HĐ-7F68-004, TRƯỚC khi ack
+
+--- Dòng GIAO LẠI ở W2:
+[W2] 12:21:52.149481 → nhận ev-7f68-004 [GIAO LẠI]: student.enrolled, SV SV004, học phần CS102
+[W2] 12:21:52.357437   lập hóa đơn HĐ-7F68-004: SV SV004 – CS102, 2 TC = 900000 đ (ghi vào state/finance.db)
+[W2] 12:21:52.563103   lập hóa đơn HĐ-7F68-006: SV SV006 – TH301, 3 TC = 1350000 đ (ghi vào state/finance.db)

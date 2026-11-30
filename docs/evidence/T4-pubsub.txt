@@ -1,32 +1,34 @@
 # T4 – Publish 5 sự kiện lên exchange academic.events, ba subscriber
-# Chạy lúc: 2026-11-26 21:34:55 +07
+# Chạy lúc: 2026-11-30 12:23:05 +07
 
-$ go run ./cmd/verify -scenario pubsub -run 5d5e
-KỊCH BẢN (ii) – PUBLISH/SUBSCRIBE – lần gửi 5d5e: 5 sự kiện hợp lệ, 0 sai hợp đồng
+$ go run ./cmd/verify -scenario pubsub -run c04f
+KỊCH BẢN (ii) – PUBLISH/SUBSCRIBE – lần gửi c04f: 5 sự kiện hợp lệ, 0 sai hợp đồng
 
-EVENT ID     analytics  finance  notification
-ev-5d5e-001  ✓          ✓        ✓
-ev-5d5e-002  ✓          ✓        ✓
-ev-5d5e-003  ✓          ✓        ✓
-ev-5d5e-004  ✓          ✓        ✓
-ev-5d5e-005  ✓          ✓        ✓
+EVENT ID     LOẠI      analytics  finance  notification
+ev-c04f-001  enrolled  ✓          ✓        ✓
+ev-c04f-002  enrolled  ✓          ✓        ✓
+ev-c04f-003  enrolled  ✓          ✓        ✓
+ev-c04f-004  enrolled  ✓          ✓        ✓
+ev-c04f-005  enrolled  ✓          ✓        ✓
 
-Số sự kiện mỗi subscriber đã xử lý:
-  analytics      5/5
-  finance        5/5
-  notification   5/5
+Mỗi subscriber đã xử lý / số sự kiện khớp đăng ký của nó:
+  analytics      5/5   (binding "#")
+  finance        5/5   (binding "student.*")
+  notification   5/5   (binding "student.*")
+  – không đăng ký loại sự kiện này: exchange không chép vào queue của subscriber đó
+  · subscriber tham gia SAU lần gửi: lúc publish chưa có queue của nó nên không có bản sao
 
-KẾT LUẬN: ĐẠT – mỗi subscriber nhận đủ một bản sao của từng sự kiện.
+KẾT LUẬN: ĐẠT – mỗi subscriber nhận đủ một bản sao của đúng những sự kiện nó đăng ký.
 
---- Cùng một event ID ev-5d5e-001 trong log của cả ba subscriber:
-[finance] 21:34:58.649735 → nhận ev-5d5e-001: SV SV001, học phần TH301
-[finance] 21:34:58.649969 ✓ xong ev-5d5e-001 (đã ack)
-[notification] 21:34:58.649568 → nhận ev-5d5e-001: SV SV001, học phần TH301
-[notification] 21:34:58.750200 ✓ xong ev-5d5e-001 (đã ack)
-[analytics] 21:34:58.650885 → nhận ev-5d5e-001: SV SV001, học phần TH301
-[analytics] 21:34:58.651112 ✓ xong ev-5d5e-001 (đã ack)
+--- Cùng một event ID ev-c04f-001 trong log của cả ba subscriber:
+[finance] 12:23:12.645158 → nhận ev-c04f-001: student.enrolled, SV SV001, học phần TH301
+[finance] 12:23:12.645433 ✓ xong ev-c04f-001 (đã ack)
+[notification] 12:23:12.646425 → nhận ev-c04f-001: student.enrolled, SV SV001, học phần TH301
+[notification] 12:23:12.785311 ✓ xong ev-c04f-001 (đã ack)
+[analytics] 12:23:12.647500 → nhận ev-c04f-001: student.enrolled, SV SV001, học phần TH301
+[analytics] 12:23:12.674463 ✓ xong ev-c04f-001 (đã ack)
 
 --- Binding của exchange academic.events (mỗi subscriber tự đăng ký queue của mình):
-academic.events  analytics.events     student.enrolled
-academic.events  finance.events       student.enrolled
-academic.events  notification.events  student.enrolled
+academic.events  analytics.events     #
+academic.events  finance.events       student.*
+academic.events  notification.events  student.*

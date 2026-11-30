@@ -1,48 +1,63 @@
-[analytics] 21:34:55.103646 sẵn sàng – queue riêng "analytics.events" ← exchange "academic.events" (key "student.enrolled"), ack thủ công (Ctrl+C để dừng)
-[analytics] 21:34:58.650885 → nhận ev-5d5e-001: SV SV001, học phần TH301
-[analytics] 21:34:58.651013   thống kê: TH301 có 1 lượt (3 TC) | tổng 1 lượt
-[analytics] 21:34:58.651112 ✓ xong ev-5d5e-001 (đã ack)
-[analytics] 21:34:58.651881 → nhận ev-5d5e-002: SV SV002, học phần TH301
-[analytics] 21:34:58.651969   thống kê: TH301 có 2 lượt (6 TC) | tổng 2 lượt
-[analytics] 21:34:58.652050 ✓ xong ev-5d5e-002 (đã ack)
-[analytics] 21:34:58.654040 → nhận ev-5d5e-003: SV SV003, học phần CS201
-[analytics] 21:34:58.654124   thống kê: CS201 có 1 lượt (3 TC) | tổng 3 lượt
-[analytics] 21:34:58.654201 ✓ xong ev-5d5e-003 (đã ack)
-[analytics] 21:34:58.655523 → nhận ev-5d5e-004: SV SV004, học phần CS102
-[analytics] 21:34:58.655577   thống kê: CS102 có 1 lượt (2 TC) | tổng 4 lượt
-[analytics] 21:34:58.655686 ✓ xong ev-5d5e-004 (đã ack)
-[analytics] 21:34:58.657736 → nhận ev-5d5e-005: SV SV005, học phần MA101
-[analytics] 21:34:58.657790   thống kê: MA101 có 1 lượt (4 TC) | tổng 5 lượt
-[analytics] 21:34:58.658556 ✓ xong ev-5d5e-005 (đã ack)
-[analytics] 21:35:00.369828 → nhận ev-a969-001: SV SV001, học phần TH301
-[analytics] 21:35:00.369876   thống kê: TH301 có 3 lượt (9 TC) | tổng 6 lượt
-[analytics] 21:35:00.369962 ✓ xong ev-a969-001 (đã ack)
-[analytics] 21:35:00.371295 → nhận ev-a969-002: SV SV002, học phần TH301
-[analytics] 21:35:00.371343   thống kê: TH301 có 4 lượt (12 TC) | tổng 7 lượt
-[analytics] 21:35:00.371418 ✓ xong ev-a969-002 (đã ack)
-[analytics] 21:35:00.372760 → nhận ev-a969-003: SV SV003, học phần CS201
-[analytics] 21:35:00.372809   thống kê: CS201 có 2 lượt (6 TC) | tổng 8 lượt
-[analytics] 21:35:00.372877 ✓ xong ev-a969-003 (đã ack)
-[analytics] 21:35:00.374142 → nhận ev-a969-004: SV SV004, học phần CS102
-[analytics] 21:35:00.374189   thống kê: CS102 có 2 lượt (4 TC) | tổng 9 lượt
-[analytics] 21:35:00.374263 ✓ xong ev-a969-004 (đã ack)
-[analytics] 21:35:00.375439 → nhận ev-a969-005: SV SV005, học phần MA101
-[analytics] 21:35:00.375516   thống kê: MA101 có 2 lượt (8 TC) | tổng 10 lượt
-[analytics] 21:35:00.375603 ✓ xong ev-a969-005 (đã ack)
-[analytics] 21:35:05.297562 → nhận ev-4e4c-001: SV SV001, học phần TH301
-[analytics] 21:35:05.297604   thống kê: TH301 có 5 lượt (15 TC) | tổng 11 lượt
-[analytics] 21:35:05.297664 ✓ xong ev-4e4c-001 (đã ack)
-[analytics] 21:35:05.298641 → nhận ev-4e4c-002: SV SV002, học phần TH301
-[analytics] 21:35:05.298708   thống kê: TH301 có 6 lượt (18 TC) | tổng 12 lượt
-[analytics] 21:35:05.298753 ✓ xong ev-4e4c-002 (đã ack)
-[analytics] 21:35:05.299534 → nhận ev-4e4c-003: SV SV003, học phần CS201
-[analytics] 21:35:05.299566   thống kê: CS201 có 3 lượt (9 TC) | tổng 13 lượt
-[analytics] 21:35:05.299608 ✓ xong ev-4e4c-003 (đã ack)
-[analytics] 21:35:05.849573 dừng consumer
+[analytics] 12:23:05.603777 sẵn sàng – queue riêng "analytics.events" ← exchange "academic.events", binding "#", ack thủ công [queue mới tạo: chỉ nhận sự kiện phát từ bây giờ]
+[analytics] 12:23:12.647500 → nhận ev-c04f-001: student.enrolled, SV SV001, học phần TH301
+[analytics] 12:23:12.674287   thống kê: TH301 còn 1 SV (3 TC, 0 lượt hủy) | tổng 1
+[analytics] 12:23:12.674463 ✓ xong ev-c04f-001 (đã ack)
+[analytics] 12:23:12.681769 → nhận ev-c04f-002: student.enrolled, SV SV002, học phần TH301
+[analytics] 12:23:12.681839   thống kê: TH301 còn 2 SV (6 TC, 0 lượt hủy) | tổng 2
+[analytics] 12:23:12.681935 ✓ xong ev-c04f-002 (đã ack)
+[analytics] 12:23:12.693566 → nhận ev-c04f-003: student.enrolled, SV SV003, học phần CS201
+[analytics] 12:23:12.693648   thống kê: CS201 còn 1 SV (3 TC, 0 lượt hủy) | tổng 3
+[analytics] 12:23:12.693755 ✓ xong ev-c04f-003 (đã ack)
+[analytics] 12:23:12.706831 → nhận ev-c04f-004: student.enrolled, SV SV004, học phần CS102
+[analytics] 12:23:12.706881   thống kê: CS102 còn 1 SV (2 TC, 0 lượt hủy) | tổng 4
+[analytics] 12:23:12.706958 ✓ xong ev-c04f-004 (đã ack)
+[analytics] 12:23:12.713339 → nhận ev-c04f-005: student.enrolled, SV SV005, học phần MA101
+[analytics] 12:23:12.713436   thống kê: MA101 còn 1 SV (4 TC, 0 lượt hủy) | tổng 5
+[analytics] 12:23:12.713502 ✓ xong ev-c04f-005 (đã ack)
+[analytics] 12:23:15.925355 → nhận ev-52ae-001: student.enrolled, SV SV001, học phần TH301
+[analytics] 12:23:15.925478   thống kê: TH301 còn 3 SV (9 TC, 0 lượt hủy) | tổng 6
+[analytics] 12:23:15.925567 ✓ xong ev-52ae-001 (đã ack)
+[analytics] 12:23:15.932915 → nhận ev-52ae-002: student.enrolled, SV SV002, học phần TH301
+[analytics] 12:23:15.933006   thống kê: TH301 còn 4 SV (12 TC, 0 lượt hủy) | tổng 7
+[analytics] 12:23:15.933098 ✓ xong ev-52ae-002 (đã ack)
+[analytics] 12:23:15.945370 → nhận ev-52ae-003: student.enrolled, SV SV003, học phần CS201
+[analytics] 12:23:15.945430   thống kê: CS201 còn 2 SV (6 TC, 0 lượt hủy) | tổng 8
+[analytics] 12:23:15.945832 ✓ xong ev-52ae-003 (đã ack)
+[analytics] 12:23:15.977933 → nhận ev-52ae-004: student.enrolled, SV SV004, học phần CS102
+[analytics] 12:23:15.978013   thống kê: CS102 còn 2 SV (4 TC, 0 lượt hủy) | tổng 9
+[analytics] 12:23:15.978170 ✓ xong ev-52ae-004 (đã ack)
+[analytics] 12:23:15.985768 → nhận ev-52ae-005: student.enrolled, SV SV005, học phần MA101
+[analytics] 12:23:15.985877   thống kê: MA101 còn 2 SV (8 TC, 0 lượt hủy) | tổng 10
+[analytics] 12:23:15.986264 ✓ xong ev-52ae-005 (đã ack)
+[analytics] 12:23:26.925421 → nhận ev-a2f8-001: student.enrolled, SV SV001, học phần TH301
+[analytics] 12:23:26.925632   thống kê: TH301 còn 5 SV (15 TC, 0 lượt hủy) | tổng 11
+[analytics] 12:23:26.926447 ✓ xong ev-a2f8-001 (đã ack)
+[analytics] 12:23:26.936628 → nhận ev-a2f8-002: student.enrolled, SV SV002, học phần TH301
+[analytics] 12:23:26.936744   thống kê: TH301 còn 6 SV (18 TC, 0 lượt hủy) | tổng 12
+[analytics] 12:23:26.936823 ✓ xong ev-a2f8-002 (đã ack)
+[analytics] 12:23:26.947993 → nhận ev-a2f8-003: student.enrolled, SV SV003, học phần CS201
+[analytics] 12:23:26.948086   thống kê: CS201 còn 3 SV (9 TC, 0 lượt hủy) | tổng 13
+[analytics] 12:23:26.948153 ✓ xong ev-a2f8-003 (đã ack)
+[analytics] 12:23:29.762261 → nhận ev-13a5-001: student.enrolled, SV SV001, học phần TH301
+[analytics] 12:23:29.762323   thống kê: TH301 còn 7 SV (21 TC, 0 lượt hủy) | tổng 14
+[analytics] 12:23:29.762410 ✓ xong ev-13a5-001 (đã ack)
+[analytics] 12:23:29.770299 → nhận ev-13a5-002: student.enrolled, SV SV002, học phần TH301
+[analytics] 12:23:29.770370   thống kê: TH301 còn 8 SV (24 TC, 0 lượt hủy) | tổng 15
+[analytics] 12:23:29.770454 ✓ xong ev-13a5-002 (đã ack)
+[analytics] 12:23:29.777648 → nhận ev-13a5-003: student.enrolled, SV SV003, học phần CS201
+[analytics] 12:23:29.777736   thống kê: CS201 còn 4 SV (12 TC, 0 lượt hủy) | tổng 16
+[analytics] 12:23:29.777826 ✓ xong ev-13a5-003 (đã ack)
+[analytics] 12:23:29.820148 → nhận ev-aacc-001: student.dropped, SV SV001, học phần TH301
+[analytics] 12:23:29.820226   thống kê: TH301 còn 7 SV (21 TC, 1 lượt hủy) | tổng 15
+[analytics] 12:23:29.820322 ✓ xong ev-aacc-001 (đã ack)
+[analytics] 12:23:29.826198 → nhận ev-aacc-002: student.dropped, SV SV002, học phần TH301
+[analytics] 12:23:29.826268   thống kê: TH301 còn 6 SV (18 TC, 2 lượt hủy) | tổng 14
+[analytics] 12:23:29.826348 ✓ xong ev-aacc-002 (đã ack)
+[analytics] 12:23:31.045549 dừng consumer
 
-THỐNG KÊ ĐĂNG KÝ (tổng 13 lượt)
-HỌC PHẦN  TÊN                         SỐ LƯỢT  TỔNG TÍN CHỈ
-CS102     Lập trình Go                2        4
-CS201     Cơ sở dữ liệu               3        9
-MA101     Giải tích 1                 2        8
-TH301     Nhập môn tích hợp hệ thống  6        18
+THỐNG KÊ ĐĂNG KÝ (đang đăng ký: 14)
+HỌC PHẦN  TÊN                         ĐANG ĐĂNG KÝ  LƯỢT HỦY  TỔNG TÍN CHỈ
+CS102     Lập trình Go                2             0         4
+CS201     Cơ sở dữ liệu               4             0         12
+MA101     Giải tích 1                 2             0         8
+TH301     Nhập môn tích hợp hệ thống  6             2         18

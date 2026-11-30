@@ -1,0 +1,45 @@
+# T13 – Dừng RabbitMQ, gọi POST /api/enroll của Academic, xem outbox, bật lại RabbitMQ
+# Chạy lúc: 2026-11-30 12:22:36 +07
+
+--- RabbitMQ đã dừng. Gọi POST /api/enroll {"mode":"work","n":4}:
+HTTP 202  {"run":"35d1","mode":"work","target":"queue finance.work","event_ids":["ev-35d1-001","ev-35d1-002","ev-35d1-003","ev-35d1-004"],"queued":true}
+
+--- 3 giây sau, broker vẫn ngừng: GET /api/outbox → pending = 4
+
+--- Log Academic trong lúc broker ngừng (relay thử lại, chờ tăng dần):
+[academic] 12:22:41.640057 outbox: chưa gửi được (không kết nối được RabbitMQ: dial tcp [::1]:5672: connect: connection refused) – 4 sự kiện chờ, thử lại sau 1s
+[academic] 12:22:42.656178 outbox: chưa gửi được (không kết nối được RabbitMQ: dial tcp [::1]:5672: connect: connection refused) – 4 sự kiện chờ, thử lại sau 2s
+[academic] 12:22:44.668527 outbox: chưa gửi được (không kết nối được RabbitMQ: dial tcp [::1]:5672: connect: connection refused) – 4 sự kiện chờ, thử lại sau 4s
+
+$ go run ./cmd/verify -scenario work -run 35d1
+KỊCH BẢN (i) – MESSAGE QUEUE – lần gửi 35d1: 4 sự kiện hợp lệ, 0 sai hợp đồng
+
+EVENT ID     HÓA ĐƠN TRONG CSDL  ACK XONG BỞI  DIỄN BIẾN (nhật ký)
+ev-35d1-001  1 (W1)              W1            W1:received → W1:processed
+ev-35d1-002  1 (W1)              W1            W1:received → W1:processed
+ev-35d1-003  1 (W1)              W1            W1:received → W1:processed
+ev-35d1-004  1 (W1)              W1            W1:received → W1:processed
+
+Phân tải (theo ack):
+  W1     4 sự kiện
+
+Theo nhật ký – xử lý thành công đúng 1 lần: 4/4
+Chưa được xử lý: –
+Xử lý nhiều hơn 1 lần: –
+Được RabbitMQ giao lại: –
+Nhận trùng, bị chặn nhờ idempotent (event_id đã xử lý): –
+Theo CSDL Finance – sự kiện có đúng 1 hóa đơn: 4/4
+Hóa đơn trùng hoặc thiếu: –
+
+KẾT LUẬN: ĐẠT – mỗi thông điệp được xử lý thành công đúng một lần.
+
+--- Log Academic sau khi broker sống lại (gửi bù từ outbox):
+[academic] 12:22:56.735667 ↑ ev-35d1-001  student.enrolled  SV SV001  TH301 – broker đã xác nhận (gửi bù sau 4 lần thử)
+[academic] 12:22:56.744653 ↑ ev-35d1-002  student.enrolled  SV SV002  TH301 – broker đã xác nhận
+[academic] 12:22:56.750036 ↑ ev-35d1-003  student.enrolled  SV SV003  CS201 – broker đã xác nhận
+[academic] 12:22:56.754210 ↑ ev-35d1-004  student.enrolled  SV SV004  CS102 – broker đã xác nhận
+
+--- W1 tự kết nối lại:
+[W1] 12:22:46.943028 mất kết nối tới RabbitMQ (Exception (501) Reason: "read tcp 127.0.0.1:58124->127.0.0.1:5672: read: connection reset by peer") – thử kết nối lại sau 8s
+[W1] 12:22:54.952410 mất kết nối tới RabbitMQ (Exception (501) Reason: "read tcp 127.0.0.1:58166->127.0.0.1:5672: read: connection reset by peer") – thử kết nối lại sau 10s
+[W1] 12:23:04.987767 ĐÃ KẾT NỐI LẠI – đọc chung queue "finance.work", prefetch=1, ack thủ công (Ctrl+C để dừng)

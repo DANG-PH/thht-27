@@ -1,0 +1,49 @@
+# T10 – Gửi 3 sự kiện đăng ký rồi 2 sự kiện hủy; Game chỉ đăng ký student.enrolled
+# Chạy lúc: 2026-11-30 12:23:27 +07
+
+--- Binding của exchange academic.events (lấy từ broker):
+academic.events  analytics.events     #
+academic.events  finance.events       student.*
+academic.events  notification.events  student.*
+academic.events  game.events          student.enrolled
+
+$ go run ./cmd/verify -scenario pubsub -run 13a5
+KỊCH BẢN (ii) – PUBLISH/SUBSCRIBE – lần gửi 13a5: 3 sự kiện hợp lệ, 0 sai hợp đồng
+
+EVENT ID     LOẠI      analytics  finance  game  notification
+ev-13a5-001  enrolled  ✓          ✓        ✓     ✓
+ev-13a5-002  enrolled  ✓          ✓        ✓     ✓
+ev-13a5-003  enrolled  ✓          ✓        ✓     ✓
+
+Mỗi subscriber đã xử lý / số sự kiện khớp đăng ký của nó:
+  analytics      3/3   (binding "#")
+  finance        3/3   (binding "student.*")
+  game           3/3   (binding "student.enrolled")
+  notification   3/3   (binding "student.*")
+  – không đăng ký loại sự kiện này: exchange không chép vào queue của subscriber đó
+  · subscriber tham gia SAU lần gửi: lúc publish chưa có queue của nó nên không có bản sao
+
+KẾT LUẬN: ĐẠT – mỗi subscriber nhận đủ một bản sao của đúng những sự kiện nó đăng ký.
+$ go run ./cmd/verify -scenario pubsub -run aacc
+KỊCH BẢN (ii) – PUBLISH/SUBSCRIBE – lần gửi aacc: 2 sự kiện hợp lệ, 0 sai hợp đồng
+
+EVENT ID     LOẠI     analytics  finance  game               notification
+ev-aacc-001  dropped  ✓          ✓        – (không đăng ký)  ✓
+ev-aacc-002  dropped  ✓          ✓        – (không đăng ký)  ✓
+
+Mỗi subscriber đã xử lý / số sự kiện khớp đăng ký của nó:
+  analytics      2/2   (binding "#")
+  finance        2/2   (binding "student.*")
+  game           0/0   (binding "student.enrolled")
+  notification   2/2   (binding "student.*")
+  – không đăng ký loại sự kiện này: exchange không chép vào queue của subscriber đó
+  · subscriber tham gia SAU lần gửi: lúc publish chưa có queue của nó nên không có bản sao
+
+KẾT LUẬN: ĐẠT – mỗi subscriber nhận đủ một bản sao của đúng những sự kiện nó đăng ký.
+
+--- Log của Game không có sự kiện hủy nào (grep 'dropped' phải rỗng):
+0
+
+--- Finance nhận sự kiện hủy:
+[finance] 12:23:29.819675   hủy nghĩa vụ học phí: SV SV001 – TH301, hoàn 1350000 đ
+[finance] 12:23:29.826633   hủy nghĩa vụ học phí: SV SV002 – TH301, hoàn 1350000 đ

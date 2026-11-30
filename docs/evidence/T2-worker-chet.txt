@@ -1,42 +1,45 @@
 # T2 – W1 chạy với -crash-on 2: chết khi đang xử lý thông điệp thứ 2, chưa ack
-# Chạy lúc: 2026-11-26 21:34:14 +07
+# Chạy lúc: 2026-11-30 12:20:43 +07
 
-$ go run ./cmd/verify -scenario work -run 1a3f
-KỊCH BẢN (i) – MESSAGE QUEUE – lần gửi 1a3f: 12 sự kiện hợp lệ, 0 sai hợp đồng
+$ go run ./cmd/verify -scenario work -run dfdf
+KỊCH BẢN (i) – MESSAGE QUEUE – lần gửi dfdf: 12 sự kiện hợp lệ, 0 sai hợp đồng
 
-EVENT ID     XỬ LÝ XONG BỞI  DIỄN BIẾN
-ev-1a3f-001  W1              W1:received → W1:processed
-ev-1a3f-002  W2              W2:received → W2:processed
-ev-1a3f-003  W3              W3:received → W3:processed
-ev-1a3f-004  W2              W1:received → W2:received(giao lại) → W2:processed(giao lại)
-ev-1a3f-005  W2              W2:received → W2:processed
-ev-1a3f-006  W3              W3:received → W3:processed
-ev-1a3f-007  W3              W3:received → W3:processed
-ev-1a3f-008  W2              W2:received → W2:processed
-ev-1a3f-009  W3              W3:received → W3:processed
-ev-1a3f-010  W2              W2:received → W2:processed
-ev-1a3f-011  W3              W3:received → W3:processed
-ev-1a3f-012  W2              W2:received → W2:processed
+EVENT ID     HÓA ĐƠN TRONG CSDL  ACK XONG BỞI  DIỄN BIẾN (nhật ký)
+ev-dfdf-001  1 (W3)              W3            W3:received → W3:processed
+ev-dfdf-002  1 (W2)              W2            W2:received → W2:processed
+ev-dfdf-003  1 (W1)              W1            W1:received → W1:processed
+ev-dfdf-004  1 (W3)              W3            W3:received → W3:processed
+ev-dfdf-005  1 (W2)              W2            W2:received → W2:processed
+ev-dfdf-006  1 (W3)              W3            W1:received → W3:received(giao lại) → W3:processed(giao lại)
+ev-dfdf-007  1 (W2)              W2            W2:received → W2:processed
+ev-dfdf-008  1 (W3)              W3            W3:received → W3:processed
+ev-dfdf-009  1 (W2)              W2            W2:received → W2:processed
+ev-dfdf-010  1 (W3)              W3            W3:received → W3:processed
+ev-dfdf-011  1 (W2)              W2            W2:received → W2:processed
+ev-dfdf-012  1 (W2)              W2            W2:received → W2:processed
 
-Phân tải:
+Phân tải (theo ack):
   W1     1 sự kiện
   W2     6 sự kiện
   W3     5 sự kiện
 
-Xử lý thành công đúng 1 lần: 12/12
+Theo nhật ký – xử lý thành công đúng 1 lần: 12/12
 Chưa được xử lý: –
 Xử lý nhiều hơn 1 lần: –
-Được RabbitMQ giao lại: ev-1a3f-004
+Được RabbitMQ giao lại: ev-dfdf-006
+Nhận trùng, bị chặn nhờ idempotent (event_id đã xử lý): –
+Theo CSDL Finance – sự kiện có đúng 1 hóa đơn: 12/12
+Hóa đơn trùng hoặc thiếu: –
 
-KẾT LUẬN: ĐẠT – mỗi thông điệp được đúng một worker xử lý thành công.
+KẾT LUẬN: ĐẠT – mỗi thông điệp được xử lý thành công đúng một lần.
 
 --- Log của W1 (tiến trình chết giữa chừng):
-[W1] 21:34:14.893524 sẵn sàng – đọc chung queue "finance.work", prefetch=1, ack thủ công (Ctrl+C để dừng)
-[W1] 21:34:16.213473 → nhận ev-1a3f-001: SV SV001, học phần TH301
-[W1] 21:34:17.213680   tạo khoản học phí: SV SV001 – TH301, 3 TC × 450000 = 1350000 đ
-[W1] 21:34:17.213869 ✓ xong ev-1a3f-001 (đã ack)
-[W1] 21:34:17.215423 → nhận ev-1a3f-004: SV SV004, học phần CS102
-[W1] 21:34:17.715757 SỰ CỐ GIẢ LẬP: tiến trình chết khi đang xử lý ev-1a3f-004, chưa kịp ack
+[W1] 12:20:43.761050 sẵn sàng – đọc chung queue "finance.work", prefetch=1, ack thủ công (Ctrl+C để dừng)
+[W1] 12:20:46.414197 → nhận ev-dfdf-003: student.enrolled, SV SV003, học phần CS201
+[W1] 12:20:47.422554   lập hóa đơn HĐ-DFDF-003: SV SV003 – CS201, 3 TC = 1350000 đ (ghi vào state/finance.db)
+[W1] 12:20:47.422773 ✓ xong ev-dfdf-003 (đã ack)
+[W1] 12:20:47.424478 → nhận ev-dfdf-006: student.enrolled, SV SV006, học phần TH301
+[W1] 12:20:47.926284 SỰ CỐ GIẢ LẬP: tiến trình chết khi đang xử lý ev-dfdf-006, CHƯA lập hóa đơn, chưa ack
 
 --- Dòng [GIAO LẠI] ở W2/W3:
-[W2] 21:34:18.219529 → nhận ev-1a3f-004 [GIAO LẠI]: SV SV004, học phần CS102
+[W3] 12:20:48.421598 → nhận ev-dfdf-006 [GIAO LẠI]: student.enrolled, SV SV006, học phần TH301

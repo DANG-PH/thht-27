@@ -1,83 +1,99 @@
 # Chủ đề 07 – Tích hợp theo mô hình Message Queue và Publish/Subscribe
 
-Academic phát sự kiện `student.enrolled` qua RabbitMQ theo **hai kịch bản độc lập**:
+Academic phát sự kiện `student.enrolled` / `student.dropped` qua **RabbitMQ** theo **hai kịch bản độc lập**:
 
-- **(i) Message Queue:** một queue `finance.work`, nhiều Finance Worker cùng đọc để chia tải.
-- **(ii) Publish/Subscribe:** exchange `academic.events` phân phối bản sao sự kiện tới Finance, Notification, Analytics (và Game – subscriber thứ tư thêm sau); mỗi ứng dụng có queue riêng.
+- **(i) Message Queue:** một queue `finance.work`, ba Finance Worker cùng đọc để chia tải – mỗi thông điệp tới **đúng một** worker.
+- **(ii) Publish/Subscribe:** exchange topic `academic.events`; Finance, Notification, Analytics và Game (thêm sau) mỗi bên một queue riêng, **nhận theo đăng ký của mình** (`student.*`, `#`, `student.enrolled`).
 
-Backend viết bằng **Go**, trang web demo viết bằng **Next.js**. Toàn bộ dữ liệu trong `data/enrollments.csv` là **dữ liệu giả lập**.
+Thêm các cơ chế độ tin cậy, mỗi cơ chế có ca kiểm thử chạy thật: ack thủ công + giao lại, dead-letter queue, **idempotent consumer** (chống lập trùng hóa đơn), **Transactional Outbox** (RabbitMQ ngừng vẫn nhận đăng ký), tự kết nối lại.
 
-- Báo cáo: [docs/bao-cao.md](docs/bao-cao.md)
-- Minh chứng kiểm thử (chạy thật với RabbitMQ): [docs/evidence/](docs/evidence/) – tóm tắt ở [summary.txt](docs/evidence/summary.txt)
+- **Demo trực tuyến:** <https://thht27.dangpham.id.vn>
+- Báo cáo: [docs/bao-cao.md](docs/bao-cao.md) · Minh chứng (RabbitMQ thật): [docs/evidence/](docs/evidence/) – tóm tắt [summary.txt](docs/evidence/summary.txt)
+- Phân công: [docs/phan-cong.md](docs/phan-cong.md) · Câu hỏi vấn đáp: [docs/van-dap.md](docs/van-dap.md) · Kịch bản trình diễn: [docs/kich-ban-demo.md](docs/kich-ban-demo.md)
+- Tài liệu học cho từng thành viên: [docs/hoc-tap/](docs/hoc-tap/)
 
-![Trang web demo](docs/images/web-tong-quan.png)
+Backend **Go 1.25**, web **Next.js 16**. Mọi dữ liệu trong `data/enrollments.csv` là **dữ liệu giả lập**.
+
+![Trang web demo](docs/images/web-pubsub.png)
 
 ## Đối chiếu với yêu cầu của đề
 
 | Yêu cầu | Cách đáp ứng | Minh chứng |
 |---|---|---|
-| (i) Một queue, nhiều Finance Worker chia tải | Queue `finance.work`; 3 tiến trình `cmd/finance-worker`; prefetch = 1; ack thủ công | [T1](docs/evidence/T1-chia-tai.txt), [T9](docs/evidence/T9-mo-rong.txt) |
-| (ii) Pub/Sub tới Finance, Notification, Analytics, mỗi bên có queue riêng | Exchange topic `academic.events`; mỗi subscriber tự tạo queue `<tên>.events` và bind key `student.enrolled` | [T4](docs/evidence/T4-pubsub.txt) |
-| Thể hiện ID sự kiện và nhật ký nhận tin | `event_id` trong body và thuộc tính AMQP `message_id`; log có giờ ở terminal, `logs/*.jsonl`, trang web | Mọi file minh chứng |
-| Một thông điệp chỉ một worker xử lý (khi thành công) | Ack thủ công; `cmd/verify` đếm số lần `processed` của từng sự kiện | [T1](docs/evidence/T1-chia-tai.txt), [T2](docs/evidence/T2-worker-chet.txt) |
-| Subscriber nhận theo đăng ký của mình | Mỗi subscriber bind queue của mình với routing key nó cần | Danh sách binding trong [T4](docs/evidence/T4-pubsub.txt) |
-| Thêm subscriber mà không sửa mã publisher | `cmd/game-sub` thêm sau, chỉ tự khai báo queue và binding | [T6](docs/evidence/T6-them-subscriber.txt) |
-| Ít nhất một tình huống lỗi | Worker chết giữa chừng, thông điệp sai hợp đồng, subscriber tạm tắt, RabbitMQ khởi động lại | [T2](docs/evidence/T2-worker-chet.txt), [T3](docs/evidence/T3-sai-hop-dong.txt), [T5](docs/evidence/T5-subscriber-tam-tat.txt), [T7–T8](docs/evidence/T7-T8-ben-vung.txt) |
+| (i) Một queue, nhiều Finance Worker chia tải | Queue `finance.work`; 3 worker; prefetch = 1; ack thủ công | [T1](docs/evidence/T1-chia-tai.txt), [T9](docs/evidence/T9-mo-rong.txt) |
+| (ii) Pub/Sub tới Finance, Notification, Analytics, mỗi bên queue riêng | Exchange topic `academic.events`; mỗi subscriber tự tạo queue `<tên>.events` và tự bind | [T4](docs/evidence/T4-pubsub.txt), [T5](docs/evidence/T5-subscriber-tam-tat.txt) |
+| ID sự kiện và nhật ký nhận tin | `event_id` trong body + thuộc tính `message_id`; log terminal, `logs/*.jsonl`, trang web | Mọi file minh chứng |
+| Một thông điệp chỉ một worker xử lý (khi thành công) | Ack thủ công; `cmd/verify` đối chiếu nhật ký **và** CSDL hóa đơn | [T1](docs/evidence/T1-chia-tai.txt), [T2](docs/evidence/T2-worker-chet.txt), [T11b](docs/evidence/T11b-xu-ly-lap-idempotent.txt) |
+| Subscriber nhận sự kiện **theo đăng ký của mình** | Binding khác nhau; `student.dropped` không tới Game | [T10](docs/evidence/T10-theo-dang-ky.txt) |
+| Thêm subscriber không sửa publisher | `cmd/game-sub` thêm sau, chỉ tự khai báo queue và binding | [T6](docs/evidence/T6-them-subscriber.txt) |
+| Ít nhất một tình huống lỗi | Worker chết trước/sau khi xử lý, sai hợp đồng → DLQ, subscriber tắt, broker khởi động lại, broker ngừng hẳn | T2, T3, T5, T8, T11, T12, T13 |
 
 ## Kiến trúc
 
 ```
-                                                    ┌─► Finance Worker W1
-Academic ──► default exchange ──► queue finance.work ┼─► Finance Worker W2     (i) mỗi thông điệp → ĐÚNG MỘT worker
-   ▲                                                └─► Finance Worker W3
-   │ HTTP                                ┌─► finance.events      ─► Finance
-   │        exchange academic.events ────┼─► notification.events ─► Notification   (ii) mỗi subscriber → MỘT BẢN SAO
-   │        (topic, key student.enrolled)├─► analytics.events    ─► Analytics
-   │                                     └─► game.events         ─► Game (thêm sau)
-   │
-Dashboard API (Go, chỉ đọc) ◄── đọc logs/*.jsonl + RabbitMQ Management API
-   ▲ SSE
-Trình duyệt (Next.js)
+                         ┌──────────── Academic ────────────┐
+ Web / dòng lệnh ──HTTP──► Sender ─(1 transaction)─► academic.db (registrations + outbox)
+                         │                              │ Relay (publish + confirm, thử lại khi broker ngừng)
+                         └──────────────────────────────┼───┘
+                                                        ▼
+        (i)  default exchange ──► queue finance.work ──┬─► W1 ┐
+                                                       ├─► W2 ├─► finance.db (invoices + processed_events: chống trùng)
+                                                       └─► W3 ┘
+        (ii) exchange academic.events (topic) ─ student.*        ─► finance.events      ─► Finance
+                                              ─ student.*        ─► notification.events ─► Notification
+                                              ─ #                ─► analytics.events    ─► Analytics
+                                              ─ student.enrolled ─► game.events         ─► Game (thêm sau)
 
-Thông điệp bị từ chối ──► exchange academic.dlx (fanout) ──► queue academic.dead-letter
+        Thông điệp bị từ chối ──► exchange academic.dlx (fanout) ──► queue academic.dead-letter
+
+ Trình duyệt ──HTTPS──► nginx ──► Next.js (giao diện)   và   /api/* ──► Dashboard API (Go, chỉ đọc)
+                                                                      ├─ đọc logs/*.jsonl
+                                                                      ├─ RabbitMQ Management API (queue, binding)
+                                                                      └─ Academic (outbox, chuyển tiếp lệnh gửi)
 ```
-
-Trang web **không** kết nối RabbitMQ. Nó chỉ gọi Dashboard API; Dashboard đọc file log mà các service vốn đã ghi và hỏi Management API. Tắt web hay Dashboard không ảnh hưởng luồng tích hợp.
 
 | Thiết lập độ tin cậy | Ở đâu | Tác dụng |
 |---|---|---|
-| Queue durable, message persistent | `internal/mq` | Queue và thông điệp còn nguyên khi RabbitMQ khởi động lại |
-| Publisher confirm | `mq.Publisher` | Academic chỉ báo "đã gửi" khi broker xác nhận |
-| Ack thủ công | `internal/consumer` | Consumer chết trước khi ack thì broker giao lại thông điệp |
-| Prefetch = 1 | `internal/consumer` | Worker bận không bị dồn việc |
-| Dead-letter queue | `internal/mq` | Thông điệp sai hợp đồng không mất, nằm chờ kiểm tra |
+| Queue durable, message persistent | `internal/infra/rabbitmq` | Còn nguyên khi RabbitMQ khởi động lại |
+| Publisher confirm | `rabbitmq.Publisher` | Chỉ coi là "đã gửi" khi broker xác nhận |
+| Ack thủ công, prefetch = 1 | `internal/transport/consumer` | Consumer chết trước khi ack thì broker giao lại; worker bận không bị dồn việc |
+| Dead-letter queue | `internal/infra/rabbitmq` | Thông điệp sai hợp đồng không mất, chờ kiểm tra |
+| Idempotent consumer | `internal/finance` + `finance/sqlite` | Thông điệp giao lại sau khi đã lập hóa đơn không bị lập trùng |
+| Transactional Outbox | `internal/academic` + `academic/sqlite` | RabbitMQ ngừng vẫn nhận đăng ký, gửi bù khi broker sống |
+| Tự kết nối lại | consumer + publisher | Broker khởi động lại không phải bật lại tiến trình |
 
 ## Cấu trúc thư mục
 
+Theo khuôn dự án Go của nhóm (golang-base / game-service-go): `cmd/` mỏng, nghiệp vụ trong `internal/<nghiệp vụ>`, hạ tầng trong `internal/infra`, tầng nhận thông điệp trong `internal/transport`.
+
 ```
-docker-compose.yml        RabbitMQ 4.1 + trang quản trị (rabbitmq/demo.conf: cập nhật số liệu mỗi giây)
-data/enrollments.csv      12 lượt đăng ký giả lập
-internal/event            hợp đồng thông điệp student.enrolled + kiểm tra trường bắt buộc
-internal/mq               kết nối, khai báo queue/exchange, publish có xác nhận
-internal/consumer         vòng lặp nhận: prefetch, ack/nack, ghi nhật ký       ← file quan trọng nhất
-internal/academic         nghiệp vụ gửi của Academic (dùng chung cho dòng lệnh và HTTP)
-internal/evidence         ghi/đọc nhật ký logs/*.jsonl
-cmd/academic              Producer: gửi từ dòng lệnh, hoặc chạy HTTP với -serve
-cmd/finance-worker        Consumer kịch bản (i); cờ -crash-on để giả lập worker chết
-cmd/finance-sub           Subscriber kịch bản (ii) – mẫu cho các subscriber khác
-cmd/notification-sub      Subscriber kịch bản (ii): thông báo cho sinh viên (giả lập)
-cmd/analytics-sub         Subscriber kịch bản (ii): thống kê theo học phần
-cmd/game-sub              Subscriber thứ tư, thêm sau mà không sửa Academic
-cmd/verify                Đối chiếu nhật ký, kết luận đạt/không đạt
-cmd/dashboard             API chỉ đọc cho trang web: SSE + số liệu queue + chuyển tiếp lệnh gửi
+cmd/academic              Producer: dòng lệnh, hoặc HTTP với -serve
+cmd/finance-worker        Consumer kịch bản (i); cờ -crash-on, -crash-after, -idempotent để giả lập sự cố
+cmd/finance-sub           Subscriber (ii), binding student.* – MẪU để viết subscriber mới
+cmd/notification-sub      Subscriber (ii), binding student.*
+cmd/analytics-sub         Subscriber (ii), binding #
+cmd/game-sub              Subscriber thứ tư, thêm sau, binding student.enrolled
+cmd/verify                Đối chiếu nhật ký + CSDL, kết luận đạt/không đạt
+cmd/dashboard             API chỉ đọc cho web: SSE, số liệu queue, binding, outbox
+internal/config           Cấu hình (biến môi trường / .env), fail fast
+internal/event            Hợp đồng thông điệp (student.enrolled, student.dropped, schema_version)
+internal/academic         Sender, Store (interface), Relay (outbox), HTTP handler
+internal/academic/sqlite  CSDL Academic: registrations + outbox
+internal/finance          Invoice, Repository (interface), Service (chống trùng)
+internal/finance/sqlite   CSDL Finance: invoices + processed_events
+internal/infra/rabbitmq   Kết nối, topology, publisher, so khớp topic
+internal/infra/sqlitedb   Mở SQLite dùng chung (WAL, khóa, thử lại khi BUSY)
+internal/transport/consumer  Vòng lặp nhận: ack/nack, prefetch, DLQ, tự kết nối lại   ← file quan trọng nhất
+internal/evidence         Nhật ký bằng chứng logs/*.jsonl
 web/                      Trang web Next.js
-scripts/                  start-all.sh, stop.sh, e2e.sh
-docs/                     báo cáo, minh chứng, ảnh chụp
+scripts/                  start-all.sh, stop.sh, e2e.sh, deploy-remote.sh
+deploy/                   Cấu hình pm2
+docs/                     Báo cáo, minh chứng, ảnh, tài liệu học
 ```
 
-## Cài đặt
+## Cài đặt (máy cá nhân)
 
-Cần Docker, Go ≥ 1.22, Node.js ≥ 20.9 (cho web). **Mọi lệnh chạy từ thư mục gốc của dự án.**
+Cần Docker, Go ≥ 1.25, Node.js ≥ 20.9. **Mọi lệnh chạy từ thư mục gốc dự án.**
 
 ```bash
 docker compose up -d --wait        # RabbitMQ, trang quản trị http://localhost:15672 (demo / demo)
@@ -85,114 +101,117 @@ go test ./...                      # kiểm thử đơn vị
 cd web && npm install && cd ..     # cài web (một lần)
 ```
 
-Đổi địa chỉ broker bằng biến môi trường `AMQP_URL` (mặc định `amqp://demo:demo@localhost:5672/`).
+Cấu hình qua biến môi trường hoặc file `.env` ở thư mục gốc: `AMQP_URL` (hoặc `RABBITMQ_USER`/`RABBITMQ_PASS`/`AMQP_PORT`), `LOG_DIR` (mặc định `logs`), `FINANCE_DB`, `ACADEMIC_DB` (mặc định trong `state/`).
 
 ## Cách 1 – Demo bằng trang web (Linux/macOS/Git Bash)
 
 ```bash
 scripts/start-all.sh               # RabbitMQ, Academic (HTTP), Dashboard API, 3 worker, 4 subscriber
-cd web && npm run dev              # mở http://localhost:3000
+cd web && npm run dev              # http://localhost:3000
 ```
 
-Trên trang web, chọn kịch bản rồi bấm **Academic: gửi student.enrolled**. Các tình huống để trình bày:
-
-Trang web gồm: **sơ đồ luồng** có gói tin chạy theo nhật ký thật; **cổng đăng ký** (danh mục học phần có giá, bấm "Đăng ký" như đặt mua); các ứng dụng phía nhận – **hóa đơn học phí** (Finance), **hộp thư sinh viên** (Notification), **thống kê** (Analytics), **bản đồ trường** (Game); cuối trang là **bằng chứng kỹ thuật** (làn worker, ma trận, nhật ký) cùng quy tắc với `cmd/verify`.
-
-| Muốn cho thấy | Thao tác | Quan sát trên web |
+| Muốn cho thấy | Thao tác | Quan sát |
 |---|---|---|
-| Chia tải | Tab (i), bấm "12 lượt" | Gói tin từ `finance.work` chia cho 3 worker; mỗi hóa đơn ghi worker nào lập |
-| Worker chết khi chưa ack | Tab (i), "12 lượt", ngay sau đó `scripts/stop.sh -9 W1` | Ô W1 chuyển "dừng? #… đã chuyển cho W…"; gói tin vàng ↻; ở bằng chứng, ô của W1 bị gạch |
+| Chia tải | Tab (i), bấm "12 lượt" | Gói tin chia cho 3 worker; mỗi hóa đơn ghi worker nào lập |
+| Worker chết khi chưa ack | Tab (i), "12 lượt", ngay sau đó `scripts/stop.sh -9 W1` | Gói tin vàng ↻; chỉ số "Giao lại" tăng; ô của W1 bị gạch ở tab Đối chiếu |
 | Bản sao cho mọi subscriber | Tab (ii), "6 lượt" | Mỗi sự kiện tách thành 4 gói tin; hóa đơn, hộp thư, thống kê, bản đồ cùng cập nhật |
-| Subscriber tạm tắt | `scripts/stop.sh notification`, rồi gửi | Ô Notification nét đứt "ĐANG TẮT", Ready của queue tăng, hộp thư báo số thông báo đang chờ; `scripts/start-all.sh` → nhận đủ |
-| Thông điệp sai hợp đồng | Bấm "Gửi thông điệp lỗi" | Gói tin đỏ chạy vào `academic.dead-letter`, số Dead-letter ở góc phải tăng |
-| Thêm subscriber | Game đã chạy | Có queue `game.events` và bản đồ trường; commit thêm `cmd/game-sub` không đổi file nào của Academic |
+| **Nhận theo đăng ký** | Tab (ii), bấm "Hủy" một học phần | Gói tin tím tới Finance, Notification, Analytics – **không tới Game**; tab Topology |
+| Subscriber tạm tắt | `scripts/stop.sh notification`, rồi gửi | Ô Notification "ĐANG TẮT", Ready của queue tăng; `scripts/start-all.sh` → nhận đủ |
+| Thông điệp sai hợp đồng | Bấm "Gửi thông điệp lỗi" | Gói tin đỏ vào `academic.dead-letter` |
+| **RabbitMQ ngừng hẳn** | `docker compose stop rabbitmq`, bấm Đăng ký, rồi `docker compose start rabbitmq` | Đăng ký vẫn được nhận; "Outbox chờ gửi" tăng rồi về 0; worker tự kết nối lại |
 
-Số Ready / Unacked / Consumer lấy từ RabbitMQ Management API nên chậm hơn vài giây so với gói tin và số "đã xử lý" (lấy từ nhật ký).
-
-Dừng tất cả: `scripts/stop.sh`. Sau khi khởi động lại RabbitMQ, chạy lại `scripts/stop.sh && scripts/start-all.sh` vì các tiến trình không tự kết nối lại.
+Dừng tất cả: `scripts/stop.sh`.
 
 ## Cách 2 – Demo bằng terminal (mọi hệ điều hành)
 
-Kịch bản (i) – 3 terminal chạy worker, 1 terminal gửi rồi đối chiếu:
-
 ```bash
+# Kịch bản (i): 3 terminal chạy worker, 1 terminal gửi rồi đối chiếu
 go run ./cmd/finance-worker -id W1          # tương tự W2, W3
 go run ./cmd/academic -mode work
 go run ./cmd/verify -scenario work
-```
 
-Worker chết giữa chừng: chạy W1 với `-crash-on 2 -delay 3s`, gửi lại như trên. Thông điệp sai hợp đồng: `go run ./cmd/academic -mode work -n 3 -bad`, rồi xem queue `academic.dead-letter` trên trang quản trị.
-
-Kịch bản (ii) – mỗi subscriber một terminal:
-
-```bash
+# Kịch bản (ii): mỗi subscriber một terminal
 go run ./cmd/finance-sub
 go run ./cmd/notification-sub
 go run ./cmd/analytics-sub
+go run ./cmd/game-sub
 go run ./cmd/academic -mode pubsub -n 5
+go run ./cmd/academic -mode pubsub -type dropped -n 2   # sự kiện hủy: Game không nhận
 go run ./cmd/verify -scenario pubsub
 ```
 
-Thêm subscriber mới: chạy `go run ./cmd/game-sub` rồi gửi lại. Subscriber mới chỉ nhận sự kiện gửi **sau khi** nó tạo queue; `verify` của lần gửi trước đó hiện ✗ ở cột game – đúng thiết kế Pub/Sub.
+Sự cố giả lập: `finance-worker -crash-on 2` (chết trước khi lập hóa đơn), `-crash-after 2` (chết sau khi lập, trước khi ack), thêm `-idempotent=false` để thấy lỗi lập trùng; `academic -bad` gửi thêm thông điệp sai hợp đồng.
 
-## Triển khai lên VPS (pm2) và CI/CD
-
-Trên VPS, các chương trình Go và web chạy bằng **pm2** (namespace `thht27`, mọi app có tiền tố `thht27-`), RabbitMQ chạy bằng Docker. Chỉ trang web mở ra ngoài (cổng `3027`); RabbitMQ, Academic và Dashboard API chỉ lắng nghe trong máy (`127.0.0.1`).
-
-```
-Internet ──► :3027 thht27-web (Next.js) ──/api──► 127.0.0.1:18028 thht27-dashboard ──► 127.0.0.1:18027 thht27-academic
-                                                                                    └─► RabbitMQ 127.0.0.1:5672 ◄── 7 worker/subscriber
-```
-
-**Không build trên VPS.** VPS dùng chung RAM với nhiều dịch vụ khác, nên mọi thứ được build sẵn (`make release`: file chạy Go cho Linux amd64 + web Next.js dạng tự chứa) rồi chép sang; VPS không cần cài Go hay chạy `npm install`.
-
-| Cách | Lệnh |
-|---|---|
-| Deploy thủ công từ máy cá nhân | `make deploy VPS=root@<ip>` (dùng khóa `~/.ssh/id_ed25519_vps`) |
-| Tự động (CI/CD) | Push lên `main` → GitHub Actions chạy `make test`, `make release`, chép `release.tar.gz` sang VPS, chạy `scripts/deploy-remote.sh` |
-
-CI/CD cần khai báo secrets trong repo GitHub (**Settings → Secrets and variables → Actions**): `VPS_HOST`, `VPS_SSH_KEY` (khóa riêng tư đã được VPS chấp nhận); tùy chọn `VPS_USER` (mặc định `root`), `VPS_PORT` (22), `VPS_APP_PATH` (`/root/thht-27`). Chưa có secrets thì job deploy tự bỏ qua.
-
-Lần deploy đầu tiên, `scripts/deploy-remote.sh` tạo file `.env` trên VPS với mật khẩu RabbitMQ ngẫu nhiên. File này nằm trong `.gitignore`; quy trình deploy chỉ `git reset --hard`, **không** `git clean`, nên `.env` được giữ nguyên.
-
-Thao tác trình diễn trên VPS (sau khi `ssh` vào):
-
-| Muốn cho thấy | Lệnh |
-|---|---|
-| Trạng thái các tiến trình | `pm2 ls` |
-| Subscriber tạm tắt rồi bật lại | `pm2 stop thht27-notification` … `pm2 start thht27-notification` |
-| Worker chết khi đang xử lý | Gửi 12 sự kiện kịch bản (i) trên web, ngay sau đó `pm2 sendSignal SIGKILL thht27-W1` (pm2 tự bật lại W1 sau 3 giây) |
-| Xem log một tiến trình | `pm2 logs thht27-W2` |
-| Trang quản trị RabbitMQ | Trên máy cá nhân: `ssh -L 15672:127.0.0.1:15672 root@<ip>`, rồi mở http://localhost:15672 (tài khoản trong `/root/thht-27/.env`) |
-
-## Kiểm thử tự động (T1–T9)
+## Kiểm thử tự động (T1–T13)
 
 ```bash
 scripts/stop.sh        # nếu đang chạy demo
-scripts/e2e.sh         # khoảng 1 phút; XÓA dữ liệu RabbitMQ của demo và thư mục logs/
+scripts/e2e.sh         # khoảng 3 phút; XÓA dữ liệu RabbitMQ của demo, logs/ và state/
 ```
 
-Script chạy lần lượt mọi ca kiểm thử với RabbitMQ thật, ghi kết quả vào `docs/evidence/`. Kết quả lần chạy gần nhất: [docs/evidence/summary.txt](docs/evidence/summary.txt).
+Kết quả lần chạy gần nhất (VPS, RabbitMQ 4.1.8): [docs/evidence/summary.txt](docs/evidence/summary.txt) – **14/14 đạt**.
+
+Trên VPS (không có Go, dùng bản build sẵn): `pm2 stop deploy/ecosystem.config.js && bash scripts/e2e.sh; pm2 startOrReload deploy/ecosystem.config.js`.
+
+## Triển khai
+
+### VPS (backend + web), domain và HTTPS
+
+RabbitMQ chạy bằng Docker; 9 chương trình Go và web Next.js chạy bằng **pm2** (namespace `thht27`). Mọi cổng chỉ nghe `127.0.0.1`; ra Internet qua **nginx** (cấu hình ở repo nginx-service của nhóm) với chứng chỉ Let's Encrypt:
+
+```
+https://thht27.dangpham.id.vn  ──► nginx ──┬─ /        ─► 127.0.0.1:3027  Next.js
+                                           └─ /api/*   ─► 127.0.0.1:18028 Dashboard API ─► 127.0.0.1:18027 Academic
+                                                                                          RabbitMQ 127.0.0.1:5672
+```
+
+**Không build trên VPS** (VPS dùng chung RAM): `make release` build Go cho linux/amd64 và web dạng tự chứa, rồi chép sang.
+
+| Cách | Lệnh |
+|---|---|
+| Deploy thủ công | `make deploy VPS=root@<ip>` (khóa `~/.ssh/id_ed25519_vps`) |
+| CI/CD | Push lên `main` → GitHub Actions `make test`, `make release`, chép sang VPS, chạy `scripts/deploy-remote.sh`. Cần secrets `VPS_HOST`, `VPS_SSH_KEY` (tùy chọn `VPS_USER`, `VPS_PORT`, `VPS_APP_PATH`); chưa có secrets thì bước deploy tự bỏ qua |
+
+Chứng chỉ: certbot `--webroot` với cấu hình riêng `/etc/letsencrypt/thht27`, gia hạn bằng `/etc/cron.d/thht27-cert-renew` (chỉ reload nginx).
+
+| Thao tác trình diễn trên VPS | Lệnh |
+|---|---|
+| Trạng thái | `pm2 ls` |
+| Subscriber tạm tắt / bật lại | `pm2 stop thht27-notification` … `pm2 start thht27-notification` |
+| Worker chết khi đang xử lý | Gửi 12 sự kiện (i) rồi `pm2 sendSignal SIGKILL thht27-W1` |
+| RabbitMQ ngừng hẳn | `docker stop nmtht-rabbitmq` … `docker start nmtht-rabbitmq` |
+| Trang quản trị RabbitMQ | `ssh -L 15672:127.0.0.1:15672 root@<ip>` rồi mở http://localhost:15672 (tài khoản trong `/root/thht-27/.env`) |
+
+### Giao diện trên Vercel (tùy chọn)
+
+Web dùng được cùng một Dashboard API qua domain (Dashboard có CORS):
+
+1. Vercel → *Add New Project* → import repo, **Root Directory = `web`**.
+2. *Environment Variables*: `NEXT_PUBLIC_API_URL = https://thht27.dangpham.id.vn`.
+3. Deploy. Trình duyệt gọi thẳng `https://thht27.dangpham.id.vn/api/*` (SSE, gửi sự kiện, danh mục).
 
 ## Viết một subscriber mới
 
+Chép `cmd/finance-sub` sang `cmd/<tên>` rồi sửa:
+
 ```go
-err := consumer.Run(consumer.Options{
+err = consumer.Run(ctx, consumer.Options{
+    URL: cfg.AMQPURL, LogDir: cfg.LogDir,
     Service:    "audit",
-    Queue:      "audit.events",              // queue riêng
-    BindingKey: event.TypeStudentEnrolled,   // đăng ký nhận sự kiện nào
-}, func(ev event.StudentEnrolled) error {
-    log.Printf("  ghi sổ: %s đăng ký %s", ev.StudentID, ev.CourseID)
+    Queue:      "audit.events",   // queue riêng
+    BindingKey: "student.*",      // đăng ký nhận những sự kiện nào
+}, func(ev event.Event) error {
+    log.Printf("  ghi sổ: %s %s %s", ev.EventType, ev.StudentID, ev.CourseID)
     return nil // nil = xử lý xong → ack
 })
 ```
 
-Ack, nack, prefetch và ghi nhật ký nằm trong `internal/consumer/consumer.go` (khoảng 200 dòng). Cả nhóm nên đọc file này để trả lời được câu hỏi về ack.
+Không sửa Academic. Ack, nack, prefetch, dead-letter, kết nối lại và ghi nhật ký nằm trong `internal/transport/consumer/consumer.go`.
 
 ## Chạy lại từ đầu
 
-`scripts/stop.sh`, `docker compose down -v` (xóa queue và thông điệp), `rm -rf logs`.
+`scripts/stop.sh && docker compose down -v && rm -rf logs state`
 
 ## Công cụ hỗ trợ
 
-Mã nguồn, kiểm thử và bản nháp báo cáo được tạo với sự hỗ trợ của Claude Code (Anthropic). Nhóm tự chạy kiểm thử, đọc hiểu và chỉnh sửa toàn bộ mã nộp.
+Mã nguồn, kiểm thử và bản nháp tài liệu được tạo với sự hỗ trợ của Claude Code (Anthropic). Nhóm tự chạy kiểm thử, đọc hiểu và chỉnh sửa toàn bộ mã nộp.

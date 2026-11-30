@@ -1,0 +1,37 @@
+# T11b – W1 -crash-after 2; W2; idempotent (mặc định); gửi 6 sự kiện
+# Chạy lúc: 2026-11-30 12:22:07 +07
+
+$ go run ./cmd/verify -scenario work -run 3ceb
+KỊCH BẢN (i) – MESSAGE QUEUE – lần gửi 3ceb: 6 sự kiện hợp lệ, 0 sai hợp đồng
+
+EVENT ID     HÓA ĐƠN TRONG CSDL  ACK XONG BỞI  DIỄN BIẾN (nhật ký)
+ev-3ceb-001  1 (W2)              W2            W2:received → W2:processed
+ev-3ceb-002  1 (W1)              W1            W1:received → W1:processed
+ev-3ceb-003  1 (W2)              W2            W2:received → W2:processed
+ev-3ceb-004  1 (W1)              –             W1:received → W2:received(giao lại) → W2:duplicate(giao lại)
+ev-3ceb-005  1 (W2)              W2            W2:received → W2:processed
+ev-3ceb-006  1 (W2)              W2            W2:received → W2:processed
+
+Phân tải (theo ack):
+  W1     1 sự kiện
+  W2     4 sự kiện
+
+Theo nhật ký – xử lý thành công đúng 1 lần: 6/6
+Chưa được xử lý: –
+Xử lý nhiều hơn 1 lần: –
+Được RabbitMQ giao lại: ev-3ceb-004
+Nhận trùng, bị chặn nhờ idempotent (event_id đã xử lý): ev-3ceb-004
+Theo CSDL Finance – sự kiện có đúng 1 hóa đơn: 6/6
+Hóa đơn trùng hoặc thiếu: –
+
+KẾT LUẬN: ĐẠT – mỗi thông điệp được xử lý thành công đúng một lần.
+
+--- Log của W1 (chết sau khi lập hóa đơn):
+[W1] 12:22:10.563257   lập hóa đơn HĐ-3CEB-002: SV SV002 – TH301, 3 TC = 1350000 đ (ghi vào state/finance.db)
+[W1] 12:22:10.768606   lập hóa đơn HĐ-3CEB-004: SV SV004 – CS102, 2 TC = 900000 đ (ghi vào state/finance.db)
+[W1] 12:22:10.768633 SỰ CỐ GIẢ LẬP: tiến trình chết SAU khi lập hóa đơn HĐ-3CEB-004, TRƯỚC khi ack
+
+--- Dòng GIAO LẠI ở W2:
+[W2] 12:22:10.978224 → nhận ev-3ceb-004 [GIAO LẠI]: student.enrolled, SV SV004, học phần CS102
+[W2] 12:22:11.179708 ≡ bỏ qua ev-3ceb-004 – sự kiện đã được xử lý trước đó: hóa đơn HĐ-3CEB-004 đã được W1 lập (đã ack)
+[W2] 12:22:11.390659   lập hóa đơn HĐ-3CEB-006: SV SV006 – TH301, 3 TC = 1350000 đ (ghi vào state/finance.db)
