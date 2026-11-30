@@ -52,12 +52,12 @@ export function RegistrationPortal({ api, scenario, catalog }: { api: string; sc
   return (
     <Panel
       title="Academic"
-      role="producer"
-      meta={<code>{pubsub ? "→ academic.events" : "→ finance.work"}</code>}
+      role="producer · nơi bấm gửi"
+      meta={<span>{pubsub ? "→ academic.events" : "→ finance.work"}</span>}
       flush
     >
       {!catalog ? (
-        <p className="empty">Đang tải danh mục từ Academic…</p>
+        <p className="empty">Đang tải danh mục học phần từ Academic. Nếu chờ lâu: Academic chưa chạy (pm2 ls trên VPS).</p>
       ) : (
         <>
           <div className="pad">
@@ -77,13 +77,10 @@ export function RegistrationPortal({ api, scenario, catalog }: { api: string; sc
               <tbody>
                 {catalog.courses.map((c) => (
                   <tr key={c.id}>
-                    <td>
-                      <code>{c.id}</code>
-                    </td>
                     <td className="course-name">
                       {c.name}
-                      <div className="muted" style={{ fontSize: 12 }}>
-                        {c.credits} tín chỉ · {money(c.fee)}
+                      <div className="course-meta">
+                        {c.id} · {c.credits} TC · {money(c.fee)}
                       </div>
                     </td>
                     <td className="right">
@@ -101,7 +98,7 @@ export function RegistrationPortal({ api, scenario, catalog }: { api: string; sc
                         )}
                         <button
                           type="button"
-                          className="btn btn-primary"
+                          className="btn"
                           disabled={busy !== null}
                           onClick={() => send(c.id, { student_id: student, course_id: c.id })}
                         >
@@ -116,14 +113,12 @@ export function RegistrationPortal({ api, scenario, catalog }: { api: string; sc
           </div>
           <div className="pad">
             <div className="row-actions">
-              <span className="hint" style={{ marginRight: "auto" }}>
-                Gửi hàng loạt
-              </span>
-              {[6, 12].map((n) => (
-                <button key={n} type="button" className="btn" disabled={busy !== null} onClick={() => send(`n${n}`, { n })}>
-                  {busy === `n${n}` ? "…" : `${n} lượt`}
-                </button>
-              ))}
+              <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => send("n12", { n: 12 })}>
+                {busy === "n12" ? "Đang gửi…" : "Gửi 12 lượt"}
+              </button>
+              <button type="button" className="btn" disabled={busy !== null} onClick={() => send("n6", { n: 6 })}>
+                {busy === "n6" ? "…" : "6 lượt"}
+              </button>
               <button
                 type="button"
                 className="btn btn-danger"

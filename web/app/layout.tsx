@@ -1,8 +1,17 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+import { IBM_Plex_Mono, IBM_Plex_Sans, Newsreader } from "next/font/google";
 import "./globals.css";
 
-// IBM Plex: phông của công cụ kỹ thuật, có đủ dấu tiếng Việt; bản Mono cho tên queue, event ID, binding.
+// Ba vai chữ, đều có đủ dấu tiếng Việt:
+//   Newsreader (serif, thiết kế cho đọc trên màn hình) – tiêu đề và các con số;
+//   IBM Plex Sans – nội dung; IBM Plex Mono – tên queue, event ID, binding, lệnh.
+const serif = Newsreader({
+  subsets: ["latin", "vietnamese"],
+  weight: ["400", "500", "600"],
+  variable: "--font-serif",
+  display: "swap",
+});
+
 const sans = IBM_Plex_Sans({
   subsets: ["latin", "vietnamese"],
   weight: ["400", "500", "600"],
@@ -25,7 +34,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="vi" className={`${sans.variable} ${mono.variable}`}>
+    <html lang="vi" className={`${serif.variable} ${sans.variable} ${mono.variable}`}>
       <body>{children}</body>
     </html>
   );

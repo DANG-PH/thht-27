@@ -115,7 +115,10 @@ export function FinanceApp({ records, scenario, catalog }: { records: EvRecord[]
         </div>
       </div>
       {rows.length === 0 ? (
-        <p className="empty">Chưa có hóa đơn. Đăng ký một học phần ở Academic.</p>
+        <p className="empty">
+          Chưa có hóa đơn. Bấm “Đăng ký” ở cột Academic phía trên – mỗi lượt sẽ thành một hóa đơn ở đây
+          {work ? ", ghi rõ worker nào lập" : ""}.
+        </p>
       ) : (
         <div className="table-wrap">
           <table>
@@ -199,7 +202,7 @@ export function NotificationApp({
         </div>
       )}
       {rows.length === 0 ? (
-        <p className="empty">Chưa có thông báo nào.</p>
+        <p className="empty">Chưa có thông báo. Mỗi lượt đăng ký hoặc hủy ở kịch bản (ii) tạo một thông báo cho sinh viên.</p>
       ) : (
         <ul className="inbox">
           {rows.slice(0, 6).map((r) => {
