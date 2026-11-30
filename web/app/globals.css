@@ -227,6 +227,17 @@ html.present {
   zoom: 1.25;
 }
 
+html.present .layout {
+  grid-template-columns: minmax(0, 1fr) 340px;
+}
+
+/* Sơ đồ co theo khung thay vì cuộn ngang (trên màn hẹp vẫn cuộn như bình thường). */
+@media (min-width: 761px) {
+  html.present .flow {
+    min-width: 0;
+  }
+}
+
 /* ---------- Trang ---------- */
 .page {
   max-width: 1360px;
