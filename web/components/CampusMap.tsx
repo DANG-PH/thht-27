@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { hue } from "@/lib/derive";
 import type { EvRecord } from "@/lib/types";
-import { AppWindow } from "./AppWindow";
+import { Panel } from "./Panel";
 
 const W = 760;
 const H = 300;
@@ -40,20 +40,11 @@ export function CampusMap({ records }: { records: EvRecord[] }) {
   }
 
   return (
-    <AppWindow
-      app="Game"
-      role="subscriber"
-      badge={<code>student.enrolled</code>}
-      title="Bản đồ trường"
-      wide
-      hint={
-        <>
-          Subscriber thứ tư, thêm sau mà <b>không sửa Academic</b>: tự tạo queue <code>game.events</code> và chỉ bind{" "}
-          <code>student.enrolled</code> – sự kiện hủy không bao giờ tới đây. Mỗi lượt đăng ký → một nhân vật tới trước tòa
-          nhà học phần.
-        </>
-      }
-    >
+    <Panel title="Game" role="subscriber · thêm sau, không sửa Academic" meta={<code>student.enrolled</code>}>
+      <p className="hint">
+        Chỉ bind <code>student.enrolled</code>: sự kiện hủy không bao giờ được chép vào <code>game.events</code>. Mỗi lượt đăng ký là
+        một nhân vật tới trước tòa nhà học phần.
+      </p>
       {walkers.length === 0 && (
         <p className="empty">
           Chưa có nhân vật nào. Chạy <code>go run ./cmd/game-sub</code> rồi gửi sự kiện ở kịch bản (ii).
@@ -103,8 +94,8 @@ export function CampusMap({ records }: { records: EvRecord[] }) {
             <g key={r.event_id} transform={`translate(${x} ${y})`}>
               <g className="walker" style={style}>
                 <title>{`${r.student_id} → ${r.course_id} (${r.event_id})`}</title>
-                <circle cy={-17} r={5} fill={`hsl(${h} 65% 58%)`} />
-                <rect x={-5} y={-11} width={10} height={13} rx={3} fill={`hsl(${h} 55% 42%)`} />
+                <circle cy={-17} r={5} fill={`hsl(${h} 40% 55%)`} />
+                <rect x={-5} y={-11} width={10} height={13} rx={3} fill={`hsl(${h} 35% 40%)`} />
                 <text y={11} textAnchor="middle" className="walker-label">
                   {r.student_id}
                 </text>
@@ -113,6 +104,6 @@ export function CampusMap({ records }: { records: EvRecord[] }) {
           );
         })}
       </svg>
-    </AppWindow>
+    </Panel>
   );
 }

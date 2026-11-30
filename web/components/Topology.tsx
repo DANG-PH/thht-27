@@ -13,8 +13,8 @@ export function Topology({ bindings, queues }: { bindings: BindingInfo[]; queues
   for (const b of bindings) byQueue.set(b.queue, [...(byQueue.get(b.queue) ?? []), b.key]);
   const rows = [...byQueue.entries()].sort(([a], [b]) => a.localeCompare(b));
   return (
-    <section className="card">
-      <header className="card-head">
+    <div className="ev">
+      <header>
         <h4>Binding của exchange <code>academic.events</code> – đọc từ broker</h4>
         <p className="hint">
           Mỗi subscriber tự tạo queue và tự bind với mẫu nó cần. Exchange topic so khớp routing key (= loại sự kiện) với mẫu:{" "}
@@ -32,8 +32,8 @@ export function Topology({ bindings, queues }: { bindings: BindingInfo[]; queues
                 <th>Binding key</th>
                 <th>Consumer</th>
                 {TYPES.map((t) => (
-                  <th key={t}>
-                    <code>{t}</code>
+                  <th key={t} className="mono">
+                    {t}
                   </th>
                 ))}
               </tr>
@@ -43,14 +43,12 @@ export function Topology({ bindings, queues }: { bindings: BindingInfo[]; queues
                 const q = queues.get(queue);
                 return (
                   <tr key={queue}>
-                    <td>
-                      <code>{queue}</code>
-                    </td>
+                    <td className="mono">{queue}</td>
                     <td>
                       {keys.map((k) => (
-                        <code key={k} className="key-chip">
+                        <span key={k} className="tag brand" style={{ marginRight: 4 }}>
                           {k}
-                        </code>
+                        </span>
                       ))}
                     </td>
                     <td className={q && q.consumers === 0 ? "miss" : ""}>{q?.consumers ?? "–"}</td>
@@ -69,6 +67,6 @@ export function Topology({ bindings, queues }: { bindings: BindingInfo[]; queues
           </table>
         </div>
       )}
-    </section>
+    </div>
   );
 }

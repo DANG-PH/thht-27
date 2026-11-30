@@ -1,19 +1,18 @@
 import type { Metadata } from "next";
-import { Be_Vietnam_Pro, JetBrains_Mono } from "next/font/google";
+import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
 
-// Phông thiết kế cho tiếng Việt: dấu thanh rõ, không bị dính dòng.
-const sans = Be_Vietnam_Pro({
+// IBM Plex: phông của công cụ kỹ thuật, có đủ dấu tiếng Việt; bản Mono cho tên queue, event ID, binding.
+const sans = IBM_Plex_Sans({
   subsets: ["latin", "vietnamese"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600"],
   variable: "--font-sans",
   display: "swap",
 });
 
-// Phông chữ đều cho tên queue, event ID, binding key.
-const mono = JetBrains_Mono({
+const mono = IBM_Plex_Mono({
   subsets: ["latin", "vietnamese"],
-  weight: ["400", "600"],
+  weight: ["400", "500"],
   variable: "--font-mono",
   display: "swap",
 });

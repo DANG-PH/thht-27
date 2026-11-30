@@ -73,8 +73,8 @@ export function WorkBoard({ records }: { records: EvRecord[] }) {
   const pass = normal > 0 && once === normal && duplicated === 0;
 
   return (
-    <section className="card">
-      <header className="card-head">
+    <div className="ev">
+      <header>
         <h4>Mỗi worker một làn – lần gửi gần nhất</h4>
         <p className="hint">
           Mỗi ô là một sự kiện. Cùng một sự kiện chỉ được <b>xong</b> ở một làn; ô bị gạch là worker chết trước khi ack, sự
@@ -99,8 +99,7 @@ export function WorkBoard({ records }: { records: EvRecord[] }) {
           return (
             <div className="lane" key={name}>
               <div className="lane-name">
-                {name}
-                <span className="lane-count">{chips.filter((c) => c.state === "done").length}</span>
+                {name} <span className="muted">{chips.filter((c) => c.state === "done").length}</span>
               </div>
               <div className="chips">
                 {chips.map((c) => (
@@ -114,13 +113,13 @@ export function WorkBoard({ records }: { records: EvRecord[] }) {
           );
         })}
       </div>
-      <div className="legend">
+      <div className="legend-chips">
         <span className="chip done">xong</span>
         <span className="chip working">đang xử lý</span>
         <span className="chip moved">chết trước khi ack</span>
         <span className="chip dup">≡ trùng, bị chặn</span>
         <span className="chip rejected">sai hợp đồng → DLQ</span>
       </div>
-    </section>
+    </div>
   );
 }

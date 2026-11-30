@@ -214,19 +214,13 @@ export function FlowDiagram({
     <div className="flow-canvas">
       <svg className="flow" viewBox={`0 0 ${lay.W} ${lay.H}`} role="img" aria-label="Sơ đồ luồng thông điệp">
         <defs>
-          <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
-            <circle cx="1.5" cy="1.5" r="1.1" className="grid-dot" />
+          <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="1" className="grid-dot" />
           </pattern>
           <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
             <path d="M 0 0 L 10 5 L 0 10 z" className="arrow-head" />
           </marker>
-          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="3.2" result="b" />
-            <feMerge>
-              <feMergeNode in="b" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
+
         </defs>
         <rect width={lay.W} height={lay.H} fill="url(#dots)" />
 
@@ -249,7 +243,7 @@ export function FlowDiagram({
         )}
 
         {/* ---- Academic ---- */}
-        <NodeBox box={lay.academic} kind="producer" title="Academic" tag="PRODUCER"
+        <NodeBox box={lay.academic} kind="producer" title="Academic" tag="producer"
           state={outboxPending > 0 ? "busy" : undefined}
           sub={outboxPending > 0 ? `outbox: ${outboxPending} chờ gửi bù` : "CSDL + outbox → relay"}>
           <tspan className="node-big">{stats.published}</tspan>
@@ -276,7 +270,7 @@ export function FlowDiagram({
             const seq = holding ? seqOf(holding) : "";
             return (
               <NodeBox key={c.name} box={c.box} kind="consumer" title={`Worker ${c.name}`}
-                tag={lost ? "CHẾT?" : busy ? "ĐANG XỬ LÝ" : "FINANCE"}
+                tag={lost ? "chết?" : busy ? "đang xử lý" : "finance"} warn={lost || busy}
                 sub={lost ? `#${seq} đã chuyển cho ${takenBy}` : busy ? `đang giữ #${seq} (chưa ack)` : "đọc chung finance.work"}
                 state={lost ? "off" : busy ? "busy" : undefined}>
                 <tspan className="node-big">{stats.done.get(c.name) ?? 0}</tspan>
@@ -292,7 +286,7 @@ export function FlowDiagram({
             <g key={c.name}>
               <QueueBox box={c.queue!} name={queueName} q={q} keys={keysOf(queueName)} />
               <NodeBox box={c.box} kind="consumer" title={SUB_LABEL[c.name] ?? c.name}
-                tag={off ? "ĐANG TẮT" : undefined} sub={`subscriber · ${SUB_ROLE[c.name] ?? c.name}`}
+                tag={off ? "đang tắt" : undefined} warn={off} sub={`subscriber · ${SUB_ROLE[c.name] ?? c.name}`}
                 state={off ? "off" : busy ? "busy" : undefined}>
                 <tspan className="node-big">{stats.done.get(c.name) ?? 0}</tspan>
                 <tspan className="node-dim"> đã xử lý</tspan>
@@ -309,7 +303,7 @@ export function FlowDiagram({
 
         {/* ---- Gói tin đang chạy ---- */}
         {packets.map((p) => (
-          <circle key={p.id} r={6} className={`packet packet-${p.kind}`} filter="url(#glow)">
+          <circle key={p.id} r={4.5} className={`packet packet-${p.kind}`}>
             <animateMotion
               dur="0.95s"
               fill="freeze"
@@ -337,6 +331,7 @@ function NodeBox({
   tag,
   sub,
   state,
+  warn,
   compact,
   children,
 }: {
@@ -344,29 +339,31 @@ function NodeBox({
   kind: "producer" | "consumer" | "dlq";
   title: string;
   tag?: string;
+  warn?: boolean;
   sub?: string;
   state?: "busy" | "off";
   compact?: boolean;
   children?: React.ReactNode;
 }) {
+  const ty = compact ? 21 : 26;
   return (
     <g transform={`translate(${box.x} ${box.y})`} className={`node node-${kind}${state ? ` is-${state}` : ""}`}>
-      <rect width={box.w} height={box.h} rx={14} className="node-bg" />
-      <rect x={0} y={12} width={3} height={box.h - 24} rx={1.5} className="node-accent" />
-      <text x={16} y={compact ? 21 : 27} className={compact ? "node-title mono-title small-title" : "node-title"}>
+      <rect width={box.w} height={box.h} rx={8} className="node-bg" />
+      <rect x={14} y={ty - 9} width={8} height={8} rx={2} className={`marker-${kind}`} />
+      <text x={30} y={ty} className={compact ? "node-title mono-title" : "node-title"}>
         {title}
       </text>
       {tag && (
-        <text x={box.w - 12} y={compact ? 21 : 24} textAnchor="end" className="node-tag">
+        <text x={box.w - 12} y={ty - 1} textAnchor="end" className={warn ? "node-tag warn" : "node-tag"}>
           {tag}
         </text>
       )}
       {sub && (
-        <text x={16} y={46} className="node-sub">
+        <text x={14} y={46} className="node-sub">
           {sub}
         </text>
       )}
-      <text x={16} y={compact ? 40 : box.h - 13} className="node-line">
+      <text x={14} y={compact ? 40 : box.h - 13} className="node-line">
         {children}
       </text>
     </g>
@@ -392,40 +389,40 @@ function QueueBox({
   const ready = q?.messages_ready ?? 0;
   const unacked = q?.messages_unacknowledged ?? 0;
   const slots = big ? 12 : 10;
-  const slotW = (box.w - 32 - (slots - 1) * 4) / slots;
+  const slotW = (box.w - 28 - (slots - 1) * 4) / slots;
   const cells = Array.from({ length: slots }, (_, i) => (i < unacked ? "unacked" : i < unacked + ready ? "ready" : "empty"));
   const label = keys && keys.length > 0 ? keys.join(" | ") : undefined;
   const pillW = label ? Math.min(150, label.length * 6.6 + 18) : 0;
   return (
     <g transform={`translate(${box.x} ${box.y})`} className="node node-broker">
-      <rect width={box.w} height={box.h} rx={14} className="node-bg" />
-      <rect x={0} y={12} width={3} height={box.h - 24} rx={1.5} className="node-accent" />
-      <text x={16} y={big ? 27 : 23} className="node-title mono-title">
+      <rect width={box.w} height={box.h} rx={8} className="node-bg" />
+      <rect x={14} y={(big ? 26 : 23) - 9} width={8} height={8} rx={2} className="marker-broker" />
+      <text x={30} y={big ? 26 : 23} className="node-title mono-title">
         {name}
       </text>
       {big && (
-        <text x={box.w - 12} y={24} textAnchor="end" className="node-tag">
-          QUEUE
+        <text x={box.w - 12} y={25} textAnchor="end" className="node-tag">
+          queue
         </text>
       )}
       {label && (
         <g transform={`translate(${box.w - 10 - pillW} 10)`}>
           <title>{`binding: ${label} – queue này nhận các routing key khớp mẫu`}</title>
-          <rect width={pillW} height={19} rx={9.5} className="binding-pill" />
+          <rect width={pillW} height={19} rx={4} className="binding-pill" />
           <text x={pillW / 2} y={13.5} textAnchor="middle" className="binding-text">
             {label}
           </text>
         </g>
       )}
       {sub && (
-        <text x={16} y={46} className="node-sub">
+        <text x={14} y={46} className="node-sub">
           {sub}
         </text>
       )}
       {cells.map((c, i) => (
-        <rect key={i} x={16 + i * (slotW + 4)} y={big ? 62 : 38} width={slotW} height={big ? 24 : 14} rx={3} className={`slot slot-${c}`} />
+        <rect key={i} x={14 + i * (slotW + 4)} y={big ? 62 : 38} width={slotW} height={big ? 22 : 13} rx={2} className={`slot slot-${c}`} />
       ))}
-      <text x={16} y={box.h - (big ? 16 : 13)} className="node-line">
+      <text x={14} y={box.h - (big ? 16 : 13)} className="node-line">
         <tspan className="node-dim">Ready </tspan>
         <tspan className="node-strong">{ready}</tspan>
         <tspan className="node-dim"> · Unacked </tspan>
@@ -445,13 +442,13 @@ function ExchangeShape({ box }: { box: Box }) {
     <g className="node node-broker node-exchange">
       <polygon points={pts} className="node-bg" />
       <text x={x + w / 2} y={y + h / 2 - 8} textAnchor="middle" className="node-tag">
-        EXCHANGE · TOPIC
+        exchange · topic
       </text>
       <text x={x + w / 2} y={y + h / 2 + 14} textAnchor="middle" className="node-title mono-title">
         academic.events
       </text>
       <text x={x + w / 2} y={y + h + 20} textAnchor="middle" className="node-sub">
-        chép vào mọi queue có binding khớp
+        chép vào mọi queue có binding khớp key
       </text>
     </g>
   );

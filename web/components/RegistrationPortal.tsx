@@ -1,12 +1,12 @@
 "use client";
 
 // Cổng đăng ký học phần – giao diện của Academic (Producer).
-// Mỗi lần bấm "Đăng ký" = Academic phát MỘT sự kiện student.enrolled; "Hủy" = student.dropped (kịch bản ii).
+// "Đăng ký" = Academic phát MỘT sự kiện student.enrolled; "Hủy" = student.dropped (kịch bản ii).
 
 import { useEffect, useState } from "react";
 import { type Catalog, money } from "@/lib/catalog";
 import type { Scenario } from "@/lib/derive";
-import { AppWindow } from "./AppWindow";
+import { Panel } from "./Panel";
 
 interface SendResult {
   run: string;
@@ -38,11 +38,8 @@ export function RegistrationPortal({ api, scenario, catalog }: { api: string; sc
       } else {
         const r = data as SendResult;
         const ids = r.event_ids;
-        const label = ids.length === 1 ? ids[0] : `${ids.length} thông điệp (${ids[0]} … ${ids[ids.length - 1]})`;
-        setMsg({
-          ok: true,
-          text: `Đã ghi ${label} vào CSDL + outbox của Academic (HTTP ${res.status}). Relay gửi tới ${r.target}, chờ broker xác nhận.`,
-        });
+        const label = ids.length === 1 ? ids[0] : `${ids.length} sự kiện (${ids[0]} … ${ids[ids.length - 1]})`;
+        setMsg({ ok: true, text: `HTTP ${res.status} · ${label} đã ghi vào outbox, relay gửi tới ${r.target}.` });
       }
     } catch (e) {
       setMsg({ ok: false, text: `Không gọi được máy chủ: ${String(e)}` });
@@ -53,95 +50,94 @@ export function RegistrationPortal({ api, scenario, catalog }: { api: string; sc
 
   const pubsub = scenario === "pubsub";
   return (
-    <AppWindow
-      app="Academic"
+    <Panel
+      title="Academic"
       role="producer"
-      title="Cổng đăng ký học phần"
-      hint={
-        pubsub ? (
-          <>
-            “Đăng ký” phát <code>student.enrolled</code>, “Hủy” phát <code>student.dropped</code> lên exchange{" "}
-            <code>academic.events</code>. Academic không biết ai đang nghe.
-          </>
-        ) : (
-          <>
-            Mỗi lượt đăng ký phát một sự kiện <code>student.enrolled</code> vào queue <code>finance.work</code>.
-          </>
-        )
-      }
+      meta={<code>{pubsub ? "→ academic.events" : "→ finance.work"}</code>}
+      flush
     >
       {!catalog ? (
         <p className="empty">Đang tải danh mục từ Academic…</p>
       ) : (
         <>
-          <label className="field">
-            <span>Sinh viên</span>
-            <select value={student} onChange={(e) => setStudent(e.target.value)}>
-              {catalog.students.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.id} · {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div className="courses">
-            {catalog.courses.map((c) => (
-              <article key={c.id} className="course">
-                <div className="course-top">
-                  <code className="course-code">{c.id}</code>
-                  <span className="muted small">{c.credits} tín chỉ</span>
-                </div>
-                <h4>{c.name}</h4>
-                <div className="course-bottom">
-                  <span className="price">{money(c.fee)}</span>
-                  <span className="course-actions">
-                    {pubsub && (
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-drop"
-                        disabled={busy !== null}
-                        title="Phát student.dropped: chỉ subscriber có binding khớp mới nhận"
-                        onClick={() => send(`d-${c.id}`, { type: "dropped", student_id: student, course_id: c.id })}
-                      >
-                        {busy === `d-${c.id}` ? "…" : "Hủy"}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-primary"
-                      disabled={busy !== null}
-                      onClick={() => send(c.id, { student_id: student, course_id: c.id })}
-                    >
-                      {busy === c.id ? "Đang gửi…" : "Đăng ký"}
-                    </button>
-                  </span>
-                </div>
-              </article>
-            ))}
+          <div className="pad">
+            <label className="field">
+              <span>Sinh viên</span>
+              <select value={student} onChange={(e) => setStudent(e.target.value)}>
+                {catalog.students.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.id} · {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
-
-          <div className="bulk">
-            <span className="muted small">Nhiều sinh viên cùng đăng ký:</span>
-            {[6, 12].map((n) => (
-              <button key={n} type="button" className="btn btn-sm" disabled={busy !== null} onClick={() => send(`n${n}`, { n })}>
-                {busy === `n${n}` ? "Đang gửi…" : `${n} lượt`}
+          <div className="table-wrap">
+            <table className="courses">
+              <tbody>
+                {catalog.courses.map((c) => (
+                  <tr key={c.id}>
+                    <td>
+                      <code>{c.id}</code>
+                    </td>
+                    <td className="course-name">
+                      {c.name}
+                      <div className="muted" style={{ fontSize: 12 }}>
+                        {c.credits} tín chỉ · {money(c.fee)}
+                      </div>
+                    </td>
+                    <td className="right">
+                      <div className="row-actions">
+                        {pubsub && (
+                          <button
+                            type="button"
+                            className="btn btn-quiet"
+                            disabled={busy !== null}
+                            title="Phát student.dropped – chỉ subscriber có binding khớp mới nhận"
+                            onClick={() => send(`d-${c.id}`, { type: "dropped", student_id: student, course_id: c.id })}
+                          >
+                            {busy === `d-${c.id}` ? "…" : "Hủy"}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          disabled={busy !== null}
+                          onClick={() => send(c.id, { student_id: student, course_id: c.id })}
+                        >
+                          {busy === c.id ? "…" : "Đăng ký"}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="pad">
+            <div className="row-actions">
+              <span className="hint" style={{ marginRight: "auto" }}>
+                Gửi hàng loạt
+              </span>
+              {[6, 12].map((n) => (
+                <button key={n} type="button" className="btn" disabled={busy !== null} onClick={() => send(`n${n}`, { n })}>
+                  {busy === `n${n}` ? "…" : `${n} lượt`}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={busy !== null}
+                onClick={() => send("bad", { bad_only: true })}
+                title="1 thông điệp thiếu trường bắt buộc: consumer từ chối, thông điệp sang dead-letter queue"
+              >
+                {busy === "bad" ? "…" : "Thông điệp lỗi"}
               </button>
-            ))}
-            <button
-              type="button"
-              className="btn btn-sm btn-danger-ghost"
-              disabled={busy !== null}
-              onClick={() => send("bad", { bad_only: true })}
-              title="Gửi 1 thông điệp thiếu trường bắt buộc: consumer từ chối, thông điệp sang dead-letter queue"
-            >
-              {busy === "bad" ? "Đang gửi…" : "Gửi thông điệp lỗi"}
-            </button>
+            </div>
+            {msg && <p className={msg.ok ? "toast ok" : "toast bad"}>{msg.text}</p>}
           </div>
         </>
       )}
-
-      {msg && <p className={msg.ok ? "toast ok" : "toast bad"}>{msg.text}</p>}
-    </AppWindow>
+    </Panel>
   );
 }

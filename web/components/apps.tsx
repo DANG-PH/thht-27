@@ -2,9 +2,9 @@
 // Finance → hóa đơn học phí, Notification → hộp thư sinh viên, Analytics → thống kê.
 
 import { type Catalog, courseOf, feeOf, initials, money, studentName } from "@/lib/catalog";
-import { clock, hue, type Scenario } from "@/lib/derive";
+import { clock, type Scenario } from "@/lib/derive";
 import type { EvRecord, QueueInfo } from "@/lib/types";
-import { AppWindow } from "./AppWindow";
+import { Panel } from "./Panel";
 
 /** Bản ghi "processed" của một ứng dụng, mỗi sự kiện một lần, CŨ nhất trước. */
 function processedBy(records: EvRecord[], scenario: Scenario, match: (r: EvRecord) => boolean): EvRecord[] {
@@ -87,68 +87,93 @@ export function FinanceApp({ records, scenario, catalog }: { records: EvRecord[]
   const active = rows.filter((x) => !x.cancelled);
   const total = active.reduce((s, x) => s + feeOf(catalog, x.r.course_id), 0);
   const blocked = rows.filter((x) => x.dupBlocked).length;
+  const work = scenario === "work";
   return (
-    <AppWindow
-      app="Finance"
-      role={scenario === "work" ? "consumer" : "subscriber"}
-      badge={scenario === "work" ? "W1 · W2 · W3" : <code>student.*</code>}
-      title="Hóa đơn học phí"
-      hint={
-        scenario === "work"
-          ? "Ba worker cùng lập hóa đơn từ một queue, ghi vào CSDL Finance; chống lập trùng theo event_id."
-          : "Nhận cả đăng ký lẫn hủy (binding student.*): đăng ký → lập hóa đơn, hủy → hủy hóa đơn."
-      }
+    <Panel
+      title="Finance"
+      role={work ? "consumer · W1 W2 W3" : "subscriber"}
+      meta={work ? <span>CSDL hóa đơn, chống trùng theo event_id</span> : <code>student.*</code>}
+      flush
     >
-      <div className="kpis">
-        <div className="kpi">
-          <span className="kpi-label">Hóa đơn</span>
-          <span className="kpi-value">{active.length}</span>
+      <div className="pad">
+        <div className="summary">
+          <span>
+            Hóa đơn <b>{active.length}</b>
+          </span>
+          <span>
+            Phải thu <b>{money(total)}</b>
+          </span>
+          {work ? (
+            <span title="Thông điệp bị giao lại sau khi hóa đơn đã lập: nhận ra theo event_id, không lập thêm">
+              Trùng bị chặn <b>{blocked}</b>
+            </span>
+          ) : (
+            <span>
+              Đã hủy <b>{rows.length - active.length}</b>
+            </span>
+          )}
         </div>
-        <div className="kpi">
-          <span className="kpi-label">Tổng phải thu</span>
-          <span className="kpi-value money">{money(total)}</span>
-        </div>
-        {scenario === "work" ? (
-          <div className="kpi" title="Thông điệp bị giao lại sau khi hóa đơn đã lập: nhận ra theo event_id, không lập thêm">
-            <span className="kpi-label">Trùng bị chặn</span>
-            <span className="kpi-value">{blocked}</span>
-          </div>
-        ) : (
-          <div className="kpi">
-            <span className="kpi-label">Đã hủy</span>
-            <span className="kpi-value">{rows.length - active.length}</span>
-          </div>
-        )}
       </div>
       {rows.length === 0 ? (
-        <p className="empty">Chưa có hóa đơn. Đăng ký một học phần ở cổng Academic.</p>
+        <p className="empty">Chưa có hóa đơn. Đăng ký một học phần ở Academic.</p>
       ) : (
-        <ul className="invoices">
-          {rows.slice(0, 7).map((x) => {
-            const course = courseOf(catalog, x.r.course_id);
-            return (
-              <li key={x.r.event_id} className={x.cancelled ? "invoice cancelled" : "invoice"}>
-                <div className="invoice-main">
-                  <span className="invoice-no">{invoiceNo(x.r.event_id)}</span>
-                  <span className="invoice-who">
-                    {studentName(catalog, x.r.student_id)} · {course?.name ?? x.r.course_id}
-                  </span>
-                </div>
-                <div className="invoice-side">
-                  <span className="invoice-amount">{money(feeOf(catalog, x.r.course_id))}</span>
-                  <span className="invoice-meta">
-                    {scenario === "work" && <span className="tag">{x.by}</span>}
-                    {x.redelivered && <span className="tag tag-warn">↻ giao lại</span>}
-                    {x.dupBlocked && <span className="tag tag-dup">≡ chặn trùng</span>}
-                    {x.cancelled ? <span className="tag tag-drop">Đã hủy</span> : <span className="tag tag-pending">Chờ thanh toán</span>}
-                  </span>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Hóa đơn</th>
+                <th>Sinh viên · học phần</th>
+                <th className="right">Số tiền</th>
+                {work && <th>Lập bởi</th>}
+                <th>Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.slice(0, 8).map((x) => {
+                const course = courseOf(catalog, x.r.course_id);
+                return (
+                  <tr key={x.r.event_id}>
+                    <td className="mono">{invoiceNo(x.r.event_id)}</td>
+                    <td className={x.cancelled ? "struck" : ""}>
+                      {studentName(catalog, x.r.student_id)} · {course?.id ?? x.r.course_id}
+                    </td>
+                    <td className={x.cancelled ? "right num struck" : "right num"}>{money(feeOf(catalog, x.r.course_id))}</td>
+                    {work && (
+                      <td>
+                        <span className="tag">{x.by}</span>
+                      </td>
+                    )}
+                    <td>
+                      {x.cancelled ? (
+                        <span className="state drop">
+                          <i className="dot dot-dropped" />
+                          Đã hủy
+                        </span>
+                      ) : x.dupBlocked ? (
+                        <span className="state drop" title="Lần giao lại bị nhận ra theo event_id, không lập thêm">
+                          <i className="dot dot-dropped" />
+                          Chặn trùng
+                        </span>
+                      ) : x.redelivered ? (
+                        <span className="state warn" title="RabbitMQ giao lại vì worker trước chết khi chưa ack">
+                          <i className="dot dot-again" />
+                          Giao lại
+                        </span>
+                      ) : (
+                        <span className="state">
+                          <i className="dot dot-muted" />
+                          Chờ thanh toán
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
-    </AppWindow>
+    </Panel>
   );
 }
 
@@ -164,13 +189,14 @@ export function NotificationApp({
   const rows = processedBy(records, "pubsub", (r) => r.service === "notification").reverse();
   const off = queue ? queue.consumers === 0 : false;
   return (
-    <AppWindow app="Notification" role="subscriber" badge={<code>student.*</code>} title="Hộp thư sinh viên"
-      hint="Báo cho sinh viên khi đăng ký hoặc hủy (giả lập, không gửi thật).">
+    <Panel title="Notification" role="subscriber" meta={<code>student.*</code>} flush>
       {off && (
-        <p className="banner warn">
-          Notification đang tắt – <b>{queue?.messages_ready ?? 0}</b> thông báo chờ trong queue <code>notification.events</code>.
-          Bật lại sẽ gửi đủ, không mất.
-        </p>
+        <div className="pad">
+          <p className="banner warn">
+            Đang tắt – <b>{queue?.messages_ready ?? 0}</b> thông báo chờ trong <code>notification.events</code>. Bật lại sẽ
+            gửi đủ.
+          </p>
+        </div>
       )}
       {rows.length === 0 ? (
         <p className="empty">Chưa có thông báo nào.</p>
@@ -182,26 +208,17 @@ export function NotificationApp({
             const drop = isDrop(r);
             return (
               <li key={r.event_id} className="mail">
-                <span className="avatar" style={{ background: `hsl(${hue(r.student_id ?? "")} 55% 42%)` }}>
-                  {initials(name)}
-                </span>
-                <div className="mail-body">
+                <span className="avatar">{initials(name)}</span>
+                <div>
                   <div className="mail-top">
                     <b>{name}</b>
-                    <span className={drop ? "tag tag-drop" : "tag tag-ok"}>{drop ? "Hủy" : "Đăng ký"}</span>
-                    <span className="muted small mono">{clock(r.ts).slice(0, 8)}</span>
+                    <span className={drop ? "state drop" : "state ok"}>{drop ? "hủy" : "đăng ký"}</span>
+                    <span className="time">{clock(r.ts).slice(0, 8)}</span>
                   </div>
                   <p>
-                    {drop ? (
-                      <>
-                        Đã hủy <b>{course?.name ?? r.course_id}</b>. Khoản {money(feeOf(catalog, r.course_id))} sẽ được hoàn.
-                      </>
-                    ) : (
-                      <>
-                        Đăng ký <b>{course?.name ?? r.course_id}</b> thành công ({course?.credits ?? "?"} tín chỉ). Học phí{" "}
-                        {money(feeOf(catalog, r.course_id))}.
-                      </>
-                    )}
+                    {drop
+                      ? `Đã hủy ${course?.name ?? r.course_id}; hoàn ${money(feeOf(catalog, r.course_id))}.`
+                      : `Đăng ký ${course?.name ?? r.course_id} thành công, học phí ${money(feeOf(catalog, r.course_id))}.`}
                   </p>
                 </div>
               </li>
@@ -209,7 +226,7 @@ export function NotificationApp({
           })}
         </ul>
       )}
-    </AppWindow>
+    </Panel>
   );
 }
 
@@ -219,7 +236,6 @@ export function AnalyticsApp({ records, catalog }: { records: EvRecord[]; catalo
   const drops = new Map<string, number>();
   let enrolled = 0;
   let dropped = 0;
-  let credits = 0;
   let revenue = 0;
   for (const r of rows) {
     if (!r.course_id) continue;
@@ -229,27 +245,22 @@ export function AnalyticsApp({ records, catalog }: { records: EvRecord[]; catalo
       dropped++;
       drops.set(r.course_id, (drops.get(r.course_id) ?? 0) + 1);
     } else enrolled++;
-    credits += sign * (courseOf(catalog, r.course_id)?.credits ?? 0);
     revenue += sign * feeOf(catalog, r.course_id);
   }
   const courses = catalog?.courses.map((c) => c.id) ?? [...net.keys()].sort();
   const max = Math.max(1, ...net.values());
   return (
-    <AppWindow app="Analytics" role="subscriber" badge={<code>#</code>} title="Thống kê đăng ký"
-      hint="Đăng ký mẫu # – nhận mọi sự kiện, kể cả loại sự kiện thêm sau này.">
-      <div className="kpis">
-        <div className="kpi">
-          <span className="kpi-label">Đang đăng ký</span>
-          <span className="kpi-value">{enrolled - dropped}</span>
-        </div>
-        <div className="kpi">
-          <span className="kpi-label">Lượt hủy</span>
-          <span className="kpi-value">{dropped}</span>
-        </div>
-        <div className="kpi">
-          <span className="kpi-label">Học phí dự kiến</span>
-          <span className="kpi-value money">{money(revenue)}</span>
-        </div>
+    <Panel title="Analytics" role="subscriber" meta={<code>#</code>}>
+      <div className="summary">
+        <span>
+          Đang đăng ký <b>{enrolled - dropped}</b>
+        </span>
+        <span>
+          Lượt hủy <b>{dropped}</b>
+        </span>
+        <span>
+          Học phí <b>{money(revenue)}</b>
+        </span>
       </div>
       <div className="bars">
         {courses.map((id) => {
@@ -258,21 +269,21 @@ export function AnalyticsApp({ records, catalog }: { records: EvRecord[]; catalo
           return (
             <div key={id} className="bar-row">
               <span className="bar-label">
-                <code>{id}</code>
-                <span className="muted small">{courseOf(catalog, id)?.name}</span>
+                <code style={{ justifySelf: "start" }}>{id}</code>
+                <span>{courseOf(catalog, id)?.name}</span>
               </span>
               <div className="bar">
                 <div className="bar-fill" style={{ width: `${(n / max) * 100}%` }} />
               </div>
-              <b className="bar-value">
+              <span className="bar-value">
                 {n}
                 {d > 0 && <span className="bar-drop"> −{d}</span>}
-              </b>
+              </span>
             </div>
           );
         })}
       </div>
-      <p className="muted small">{credits} tín chỉ đang đăng ký.</p>
-    </AppWindow>
+      <p className="hint">Binding # – nhận mọi loại sự kiện, kể cả loại thêm sau này.</p>
+    </Panel>
   );
 }

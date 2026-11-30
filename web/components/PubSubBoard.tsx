@@ -18,11 +18,10 @@ export function PubSubBoard({ records }: { records: EvRecord[] }) {
   let unexpected = 0;
   const rows = normal.map((t) => (
     <tr key={t.id}>
+      <td className="mono">{t.id}</td>
       <td>
-        <code>{t.id}</code>
-      </td>
-      <td>
-        <span className={t.eventType === "student.dropped" ? "tag tag-drop" : "tag tag-ok"}>
+        <span className={t.eventType === "student.dropped" ? "state drop" : "state"}>
+          <i className={t.eventType === "student.dropped" ? "dot dot-dropped" : "dot dot-enrolled"} />
           {TYPE_LABEL[t.eventType] ?? t.eventType}
         </span>
       </td>
@@ -55,8 +54,8 @@ export function PubSubBoard({ records }: { records: EvRecord[] }) {
     normal.length > 0 && subs.length > 0 && unexpected === 0 && subs.every((s) => (got.get(s.service) ?? 0) === (want.get(s.service) ?? 0));
 
   return (
-    <section className="card">
-      <header className="card-head">
+    <div className="ev">
+      <header>
         <h4>Ma trận sự kiện × subscriber – lần gửi gần nhất</h4>
         <p className="hint">
           ✓ đã xử lý · … đang xử lý · ✗ thiếu (subscriber đang tắt) · – không đăng ký loại này · · tham gia sau lần gửi.
@@ -80,8 +79,7 @@ export function PubSubBoard({ records }: { records: EvRecord[] }) {
                   {subs.map((s) => (
                     <th key={s.service}>
                       {s.service}
-                      <br />
-                      <code className="th-binding">{currentBinding(s) ?? "student.enrolled"}</code>
+                      <span className="th-binding">{currentBinding(s) ?? "student.enrolled"}</span>
                     </th>
                   ))}
                 </tr>
@@ -109,6 +107,6 @@ export function PubSubBoard({ records }: { records: EvRecord[] }) {
       ) : (
         <p className="empty">Chưa có lần gửi nào ở kịch bản (ii).</p>
       )}
-    </section>
+    </div>
   );
 }

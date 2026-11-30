@@ -16,11 +16,11 @@ export function seqOf(eventId: string): string {
   return eventId.split("-")[2] ?? eventId;
 }
 
-/** Mã lần gửi gần nhất của một kịch bản. */
+/** Mã lần gửi gần nhất của một kịch bản (bỏ qua lần gửi chỉ có thông điệp cố ý sai hợp đồng). */
 export function latestRun(records: EvRecord[], scenario: string): string | null {
   for (let i = records.length - 1; i >= 0; i--) {
     const r = records[i];
-    if (r.service === "academic" && r.scenario === scenario && r.status === "published") {
+    if (r.service === "academic" && r.scenario === scenario && r.status === "published" && r.note !== "malformed") {
       return runOf(r.event_id);
     }
   }

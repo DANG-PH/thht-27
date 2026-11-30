@@ -6,8 +6,8 @@ import type { EvRecord } from "@/lib/types";
 export function EventFeed({ records }: { records: EvRecord[] }) {
   const recent = records.slice(-80).reverse();
   return (
-    <section className="card">
-      <header className="card-head">
+    <div className="ev">
+      <header>
         <h4>Nhật ký sự kiện</h4>
         <p className="hint">80 bản ghi mới nhất từ logs/*.jsonl (mỗi tiến trình một file), mới nhất ở trên.</p>
       </header>
@@ -30,12 +30,12 @@ export function EventFeed({ records }: { records: EvRecord[] }) {
               {recent.map((r, i) => (
                 <tr key={`${r.ts}-${r.instance}-${r.event_id}-${r.status}-${i}`}>
                   <td className="mono">{clock(r.ts)}</td>
-                  <td>{r.service === r.instance ? r.service : `${r.service} ${r.instance}`}</td>
-                  <td>
-                    <span className={`status ${r.status}`}>{r.status}</span>
-                    {r.redelivered && <span className="tag tag-warn">↻</span>}
+                  <td className="mono">{r.service === r.instance ? r.service : `${r.service} ${r.instance}`}</td>
+                  <td className={`status-cell st-${r.status}`}>
+                    {r.status}
+                    {r.redelivered && <span className="muted"> · giao lại</span>}
                   </td>
-                  <td>{r.event_id ? <code>{r.event_id}</code> : <span className="muted">–</span>}</td>
+                  <td className="mono">{r.event_id || <span className="muted">–</span>}</td>
                   <td className="muted">{r.event_type ? TYPE_LABEL[r.event_type] ?? r.event_type : ""}</td>
                   <td className="muted">
                     {r.status === "subscribed"
@@ -50,6 +50,6 @@ export function EventFeed({ records }: { records: EvRecord[] }) {
           </table>
         </div>
       )}
-    </section>
+    </div>
   );
 }
