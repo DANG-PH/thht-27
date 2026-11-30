@@ -1,0 +1,583 @@
+{
+  "info": {
+    "_postman_id": "e88570d6-900d-4d23-a83a-d6b6d12a6797",
+    "name": "Chủ đề 07 – Message Queue & Pub/Sub (thht-27)",
+    "description": "API của demo: Dashboard (Go) chuyển tiếp lệnh gửi sang Academic. Academic ghi lượt đăng ký + outbox rồi trả 202; relay publish lên RabbitMQ.\n\nbaseUrl:\n- VPS: https://thht27.dangpham.id.vn\n- Máy cá nhân (scripts/start-all.sh): http://127.0.0.1:8080\n\nTrang công khai giới hạn 30 lần gửi/phút và 50 sự kiện/lần.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://thht27.dangpham.id.vn"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Đọc",
+      "item": [
+        {
+          "name": "Health – Dashboard sống",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"status ok\", () => pm.expect(pm.response.json().status).to.eql(\"ok\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "health"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Danh mục sinh viên / học phần (từ Academic)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"có 12 sinh viên\", () => pm.expect(j.students.length).to.eql(12));",
+                  "pm.test(\"có học phần và học phí\", () => pm.expect(j.courses[0]).to.have.keys([\"id\",\"name\",\"credits\",\"fee\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/catalog",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "catalog"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Số liệu queue, binding, outbox (Management API)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"có danh sách queue\", () => pm.expect(j.queues).to.be.an(\"array\"));",
+                  "pm.test(\"binding của academic.events: game chỉ đăng ký student.enrolled\", () => pm.expect(j.bindings).to.deep.include({queue: \"game.events\", key: \"student.enrolled\"}));",
+                  "pm.test(\"có outbox_pending\", () => pm.expect(j).to.have.property(\"outbox_pending\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/queues",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "queues"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Gửi sự kiện (202 Accepted)",
+      "item": [
+        {
+          "name": "(ii) Đăng ký 1 lượt – student.enrolled",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"queued = true (đã ghi CSDL + outbox của Academic)\", () => pm.expect(j.queued).to.eql(true));",
+                  "pm.test(\"có event_id dạng ev-<lần gửi>-<số>\", () => pm.expect(j.event_ids[0]).to.match(/^ev-[0-9a-f]{4}-/));",
+                  "pm.test(\"routing key student.enrolled\", () => pm.expect(pm.response.json().target).to.include(\"student.enrolled\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "send"
+              ]
+            },
+            "description": "Academic phát student.enrolled lên exchange academic.events: Finance, Notification, Analytics, Game đều nhận.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"pubsub\",\n  \"student_id\": \"SV005\",\n  \"course_id\": \"MA101\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "(ii) Hủy 1 lượt – student.dropped",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"queued = true (đã ghi CSDL + outbox của Academic)\", () => pm.expect(j.queued).to.eql(true));",
+                  "pm.test(\"có event_id dạng ev-<lần gửi>-<số>\", () => pm.expect(j.event_ids[0]).to.match(/^ev-[0-9a-f]{4}-/));",
+                  "pm.test(\"routing key student.dropped\", () => pm.expect(pm.response.json().target).to.include(\"student.dropped\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "send"
+              ]
+            },
+            "description": "student.dropped tới Finance, Notification (student.*), Analytics (#) – KHÔNG tới Game (student.enrolled).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"pubsub\",\n  \"type\": \"dropped\",\n  \"student_id\": \"SV005\",\n  \"course_id\": \"MA101\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "(ii) 6 lượt đăng ký",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"queued = true (đã ghi CSDL + outbox của Academic)\", () => pm.expect(j.queued).to.eql(true));",
+                  "pm.test(\"có event_id dạng ev-<lần gửi>-<số>\", () => pm.expect(j.event_ids[0]).to.match(/^ev-[0-9a-f]{4}-/));",
+                  "pm.test(\"6 sự kiện\", () => pm.expect(pm.response.json().event_ids.length).to.eql(6));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "send"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"pubsub\",\n  \"n\": 6\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "(i) 12 lượt vào queue finance.work",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"queued = true (đã ghi CSDL + outbox của Academic)\", () => pm.expect(j.queued).to.eql(true));",
+                  "pm.test(\"có event_id dạng ev-<lần gửi>-<số>\", () => pm.expect(j.event_ids[0]).to.match(/^ev-[0-9a-f]{4}-/));",
+                  "pm.test(\"đích là queue finance.work\", () => pm.expect(pm.response.json().target).to.eql(\"queue finance.work\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "send"
+              ]
+            },
+            "description": "Kịch bản (i): 3 Finance Worker chia nhau 12 thông điệp.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"work\",\n  \"n\": 12\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Thông điệp sai hợp đồng → dead-letter",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+                  "pm.test(\"event_id kết thúc bằng -bad\", () => pm.expect(pm.response.json().event_ids[0]).to.match(/-bad$/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "send"
+              ]
+            },
+            "description": "Worker từ chối (thiếu student_id, course_id, tín chỉ âm) → academic.dead-letter.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"work\",\n  \"bad_only\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Đầu vào không hợp lệ (400)",
+      "item": [
+        {
+          "name": "mode sai",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"báo lỗi rõ ràng\", () => pm.expect(j.error).to.include(\"mode phải là\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "send"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"abc\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Sự kiện hủy ở kịch bản (i)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"báo lỗi rõ ràng\", () => pm.expect(j.error).to.include(\"chỉ dùng ở kịch bản pubsub\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "send"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"work\",\n  \"type\": \"dropped\",\n  \"student_id\": \"SV001\",\n  \"course_id\": \"TH301\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Quá số lượng mỗi lần gửi",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"báo lỗi rõ ràng\", () => pm.expect(j.error).to.include(\"tối đa\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "send"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"work\",\n  \"n\": 999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Sinh viên không tồn tại",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"báo lỗi rõ ràng\", () => pm.expect(j.error).to.include(\"SV999\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "send"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"work\",\n  \"student_id\": \"SV999\",\n  \"course_id\": \"TH301\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Body không phải JSON",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"báo lỗi rõ ràng\", () => pm.expect(j.error).to.include(\"JSON\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "send"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "not-json",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

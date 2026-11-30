@@ -134,7 +134,10 @@ Mở: máy cá nhân <http://localhost:15672> (demo / demo); VPS: nhờ Đăng m
 
 ## 5. Postman (hoặc curl)
 
-Gọi qua trang công khai (Dashboard chuyển tiếp sang Academic):
+Collection có sẵn: `docs/postman/thht27.postman_collection.json` (13 request, mỗi request có kiểm thử mã trạng thái và nội dung).
+Postman → **Import** → chọn file → chuột phải collection → **Run collection** → **Run**: kết quả phải là 13 request đạt. Chụp màn hình kết quả làm minh chứng. Biến `baseUrl` mặc định là VPS; chạy trên máy thì đổi thành `http://127.0.0.1:8080`.
+
+Các request trong collection (gọi qua trang công khai, Dashboard chuyển tiếp sang Academic):
 
 | Request | Body | Phản hồi thật |
 |---|---|---|

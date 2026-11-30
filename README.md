@@ -9,6 +9,7 @@ Thêm các cơ chế độ tin cậy, mỗi cơ chế có ca kiểm thử chạy
 
 - **Demo trực tuyến:** <https://thht27.dangpham.id.vn>
 - Báo cáo: [docs/bao-cao.md](docs/bao-cao.md) · Minh chứng (RabbitMQ thật): [docs/evidence/](docs/evidence/) – tóm tắt [summary.txt](docs/evidence/summary.txt)
+- Báo cáo PDF: [docs/bao-cao.pdf](docs/bao-cao.pdf) (xuất lại: `make pdf`) · Collection Postman: [docs/postman/](docs/postman/thht27.postman_collection.json)
 - Phân công: [docs/phan-cong.md](docs/phan-cong.md) · Câu hỏi vấn đáp: [docs/van-dap.md](docs/van-dap.md) · Kịch bản trình diễn: [docs/kich-ban-demo.md](docs/kich-ban-demo.md)
 - Tài liệu học cho từng thành viên: [docs/hoc-tap/](docs/hoc-tap/)
 

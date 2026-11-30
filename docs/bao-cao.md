@@ -291,14 +291,14 @@ sequenceDiagram
     participant R as Relay
     participant MQ as RabbitMQ
     U->>A: POST /api/enroll
-    A->>DB: BEGIN; INSERT registrations; INSERT outbox; COMMIT
+    A->>DB: BEGIN, INSERT registrations, INSERT outbox, COMMIT
     A-->>U: 202 Accepted (event_ids)
     A->>R: Notify()
     R->>DB: thuê (lease) các dòng outbox chưa gửi, theo thứ tự
     R->>MQ: publish (persistent) + chờ confirm
     MQ-->>R: ack
     R->>DB: published_at = now
-    Note over R,MQ: Broker ngừng → publish lỗi → thử lại 1s, 2s, 4s… (tối đa 10s); sự kiện vẫn nằm trong outbox
+    Note over R,MQ: Broker ngừng → publish lỗi → thử lại 1s, 2s, 4s… (tối đa 10s), sự kiện vẫn nằm trong outbox
 ```
 
 **Kịch bản (i):** RabbitMQ đưa thông điệp vào `finance.work`, giao cho một worker còn trống (prefetch = 1) → worker kiểm tra hợp đồng, lập hóa đơn trong CSDL Finance → **ack** → broker xóa thông điệp.
@@ -314,11 +314,11 @@ sequenceDiagram
     participant W2 as Worker W2
     participant DB as finance.db
     R->>W1: giao ev-…-004
-    W1->>DB: BEGIN; chưa có processed_events(ev-004) → INSERT invoice + processed_events; COMMIT
+    W1->>DB: BEGIN, chưa có processed_events(ev-004) → INSERT invoice + processed_events, COMMIT
     W1--xR: chết trước khi ack
     Note over R: thông điệp chưa ack quay lại queue
     R->>W2: giao lại ev-…-004 (redelivered = true)
-    W2->>DB: BEGIN; đã có processed_events(ev-004) → ROLLBACK
+    W2->>DB: BEGIN, đã có processed_events(ev-004) → ROLLBACK
     W2->>R: ack (bỏ qua, ghi "duplicate")
 ```
 
@@ -559,7 +559,7 @@ Mỗi thành viên có tài liệu học riêng trong `docs/hoc-tap/` để hi�
 
 - **Claude Code (Anthropic):** hỗ trợ viết mã, kịch bản kiểm thử, giao diện và bản nháp tài liệu. Nhóm đã tự chạy kiểm thử, đọc hiểu mã và chịu trách nhiệm về nội dung nộp.
 - **Docker Compose, pm2, nginx, Let's Encrypt, GitHub Actions:** chạy và triển khai.
-- **Trang quản trị RabbitMQ, `rabbitmqctl`, Postman:** quan sát queue, binding, thông điệp; gọi API.
+- **Trang quản trị RabbitMQ, `rabbitmqctl`, Postman:** quan sát queue, binding, thông điệp; gọi API (collection `docs/postman/thht27.postman_collection.json`: 13 request gồm trường hợp thành công và đầu vào không hợp lệ, có kiểm thử tự động).
 
 ---
 

@@ -78,7 +78,7 @@ Tài liệu học riêng: [hoc-tap/](hoc-tap/) – `dang.pdf`, `duc.pdf`, `hung.
 **Việc còn lại:**
 
 - [ ] Tự chạy `scripts/e2e.sh` một lần trên máy (cần Docker, Go) hoặc nhờ Đăng chạy trên VPS và xem cùng.
-- [ ] Tạo collection Postman cho 3 API của Academic, chụp ảnh request/response.
+- [ ] Import `docs/postman/thht27.postman_collection.json` vào Postman, *Run collection* (13 request phải đạt), chụp ảnh kết quả.
 - [ ] Học thuộc bảng ở mục 5.2 báo cáo.
 
 ---

@@ -47,8 +47,8 @@ deploy: release ## Deploy thủ công lên VPS: make deploy VPS=root@<ip>
 	$(SCP) release.tar.gz $(VPS):$(APP_PATH)/.deploy-tmp/release.tar.gz
 	$(SSH) $(VPS) 'set -e; cd $(APP_PATH); git fetch -q origin main; git reset -q --hard origin/main; bash scripts/deploy-remote.sh .deploy-tmp/release.tar.gz'
 
-pdf: ## Xuất tài liệu học docs/hoc-tap/*.md ra PDF (cần python3-markdown, Chrome)
-	python3 docs/hoc-tap/build-pdf.py
+pdf: ## Xuất báo cáo và tài liệu học ra PDF (cần python3-markdown, Chrome)
+	python3 scripts/md2pdf.py
 
 # Repo FE riêng (Vercel) được tách từ web/ bằng git subtree, giữ nguyên lịch sử.
 FE_REPO ?= https://github.com/DANG-PH/thht-27-fe.git
