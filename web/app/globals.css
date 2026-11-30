@@ -1468,8 +1468,14 @@ html.present .stage {
     padding-left: 0;
     border-left: 0;
   }
+  /* 12 cột × gap 40px = 440px khoảng trống, rộng hơn màn hình điện thoại.
+     Ở màn hẹp các ứng dụng xếp chồng nên chỉ cần một cột. */
+  .apps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .apps > *,
   .apps.pubsub > * {
-    grid-column: span 12 !important;
+    grid-column: 1 / -1 !important;
   }
 }
 

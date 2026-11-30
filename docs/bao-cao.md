@@ -193,6 +193,24 @@ Mỗi cơ chế trong demo ứng với một mẫu tích hợp có tên trong *E
 
 Trong RabbitMQ, *Invalid Message Channel* và *Dead Letter Channel* dùng chung cơ chế dead-letter exchange; header `x-death` cho biết queue gốc và lý do.
 
+
+### 2.11. Liên hệ với *Designing Data-Intensive Applications* (DDIA)
+
+Nhiều quyết định thiết kế trong demo đi đúng theo phân tích của M. Kleppmann trong DDIA (O'Reilly, 2017). Bảng dưới dẫn theo tên chương và mục (số trang khác nhau giữa các bản in), phần "ý chính" là nhóm tự diễn giải:
+
+| DDIA – chương, mục | Ý chính | Trong demo | Ca kiểm thử |
+|---|---|---|---|
+| Ch. 4 *Encoding and Evolution* – *Modes of Data Flow*, *Message passing data flow* | Broker làm vùng đệm khi bên nhận chậm hoặc ngừng, giao lại khi tiến trình chết, và bên gửi không cần biết bên nhận là ai | Academic chỉ biết exchange; queue giữ thư khi subscriber tắt | T5, T6, T7 |
+| Ch. 4 – *Formats for Encoding Data*, tương thích tiến/lùi | Mã cũ phải đọc được dữ liệu do mã mới ghi (bỏ qua trường lạ), mã mới đọc được dữ liệu cũ | Tolerant reader + `schema_version` trong hợp đồng `student.*` | Unit test `internal/event` |
+| Ch. 11 *Stream Processing* – *Messaging systems*, nhiều consumer | Hai kiểu phân phối: **load balancing** (mỗi thông điệp tới một consumer) và **fan-out** (mỗi consumer nhận tất cả); có thể kết hợp theo nhóm | Kịch bản (i) là load balancing, kịch bản (ii) là fan-out (mục 2.5) | T1, T4 |
+| Ch. 11 – ack và giao lại | Consumer chết trước khi ack thì broker giao lại; **load balancing kết hợp giao lại tất yếu làm đảo thứ tự** thông điệp | Ack thủ công; thứ tự hoàn thành ở T2 bị đảo (mục 6.3) | T2 |
+| Ch. 11 – *Partitioned logs*, so sánh log với messaging truyền thống | Broker kiểu AMQP xóa thông điệp sau khi ack, consumer mới không đọc lại được quá khứ; broker kiểu log (Kafka) cho phép đọc lại | Subscriber tham gia sau không có sự kiện cũ (mục 6.4); hướng phát triển: RabbitMQ Streams / Kafka | T6 |
+| Ch. 11 – *Keeping systems in sync*, vấn đề **dual writes** | Ghi lần lượt vào hai hệ thống có thể lệch nhau khi một lần ghi lỗi hoặc xen kẽ đồng thời | Transactional Outbox: chỉ ghi một chỗ (CSDL Academic) trong một transaction rồi lan truyền sang broker | T13 |
+| Ch. 11 – *Fault tolerance*, **idempotence** | Thao tác thực hiện nhiều lần có tác dụng như một lần thì thử lại an toàn; "đúng một lần" thực chất là ít nhất một lần + idempotent | Bảng `processed_events(event_id)` cùng transaction với hóa đơn | T11 |
+| Ch. 12 *The Future of Data Systems* – *The end-to-end argument*, *operation identifiers* | Chống trùng phải làm từ đầu đến cuối bằng mã định danh thao tác, không chỉ dựa vào tầng truyền | `event_id` sinh ở Academic, đi qua broker, được Finance dùng để chống trùng; `verify` đối chiếu cả CSDL chứ không chỉ nhật ký ack | T11a, T11b |
+
+Hai khái niệm *Dead Letter Channel* và *Transactional Outbox* không có tên trong DDIA ấn bản 1; chúng thuộc EIP (mục 2.10) và tài liệu của C. Richardson [6].
+
 ---
 
 ## 3. Phân tích và thiết kế
@@ -594,4 +612,5 @@ Mỗi thành viên có tài liệu học riêng trong `docs/hoc-tap/` để hi�
 5. RabbitMQ, *Exchanges* (topic exchange). <https://www.rabbitmq.com/docs/exchanges>
 6. C. Richardson, *Pattern: Transactional outbox*. <https://microservices.io/patterns/data/transactional-outbox.html>
 7. RabbitMQ, *amqp091-go – Go client for AMQP 0-9-1*. <https://github.com/rabbitmq/amqp091-go>
-8. Tài liệu bài giảng học phần Nhập môn Tích hợp hệ thống.
+8. M. Kleppmann, *Designing Data-Intensive Applications*, O'Reilly, 2017 – chương 4 (*Encoding and Evolution*), 11 (*Stream Processing*), 12 (*The Future of Data Systems*).
+9. Tài liệu bài giảng học phần Nhập môn Tích hợp hệ thống.

@@ -38,18 +38,24 @@ Nhật ký `logs/*.jsonl` (mỗi tiến trình một file) là nguồn dữ li�
 
 ## 2. Thứ tự đọc code (khoảng 3.400 dòng Go không tính test, trong đó nhiều chú thích)
 
-| # | File | Câu hỏi phải trả lời được sau khi đọc |
-|---|---|---|
-| 1 | `internal/config/config.go` | Vì sao "fail fast"? Thứ tự ưu tiên biến môi trường / `.env` / mặc định? |
-| 2 | `internal/event/event.go` | Trường nào bắt buộc? Tolerant reader là gì? Khi nào tăng `schema_version`? |
-| 3 | `internal/infra/rabbitmq/rabbitmq.go` | Vì sao mọi khai báo qua một chỗ (`PRECONDITION_FAILED`)? `QueueExists` dùng channel tạm vì sao? `Publisher.Do` thử lại khi nào? `TopicMatch` đúng quy tắc `*`/`#` thế nào? |
-| 4 | `internal/transport/consumer/consumer.go` | Khi nào ack, nack requeue, nack không requeue? `Run` kết nối lại thế nào, lỗi nào thì dừng hẳn (`isFatal`)? Bản ghi `subscribed` để làm gì? |
-| 5 | `internal/finance/*` | Vì sao `Repository` là interface đặt ở `finance` mà không ở `sqlite`? Vì sao `Service` là struct? |
-| 6 | `internal/finance/sqlite/repository.go` | `InsertInvoiceOnce` làm gì trong một transaction? Vì sao `invoices.event_id` **không** unique? |
-| 7 | `internal/infra/sqlitedb/sqlitedb.go` | WAL, `busy_timeout`, `_txlock=immediate` để làm gì? Vì sao vẫn phải thử lại khi `SQLITE_BUSY`? |
-| 8 | `internal/academic/outbox.go`, `relay.go`, `sqlite/store.go` | Dual write là gì? Lease giải quyết gì? Vì sao gửi tuần tự và dừng lô khi lỗi? |
-| 9 | `cmd/verify/main.go` | Vì sao phải đối chiếu CSDL, không chỉ nhật ký ack? "– (không đăng ký)" và "· (chưa tham gia)" tính thế nào? |
-| 10 | `cmd/dashboard/*` | Vì sao chỉ đọc? Trình duyệt chậm thì sao (bỏ khung, không treo)? |
+Không cần thuộc từng dòng. **Bắt buộc** (★): giải thích được từng nhánh if/switch, vì thầy hỏi sâu ở đây. **Nên** (○): nói được file làm gì và vì sao thiết kế vậy. **Lướt** (·): biết file tồn tại và vai trò.
+
+| # | Mức | File | Câu hỏi phải trả lời được sau khi đọc |
+|---|---|---|---|
+| 1 | · | `internal/config/config.go` | Vì sao "fail fast"? Thứ tự ưu tiên biến môi trường / `.env` / mặc định? |
+| 2 | ○ | `internal/event/event.go` | Trường nào bắt buộc? Tolerant reader là gì? Khi nào tăng `schema_version`? |
+| 3 | ★ | `internal/infra/rabbitmq/rabbitmq.go` | Vì sao mọi khai báo qua một chỗ (`PRECONDITION_FAILED`)? `QueueExists` dùng channel tạm vì sao? `Publisher.Do` thử lại khi nào? `TopicMatch` đúng quy tắc `*`/`#` thế nào? |
+| 4 | ★ | `internal/transport/consumer/consumer.go` | Khi nào ack, nack requeue, nack không requeue? `Run` kết nối lại thế nào, lỗi nào thì dừng hẳn (`isFatal`)? Bản ghi `subscribed` để làm gì? |
+| 5 | ○ | `internal/finance/*` | Vì sao `Repository` là interface đặt ở `finance` mà không ở `sqlite`? Vì sao `Service` là struct? |
+| 6 | ★ | `internal/finance/sqlite/repository.go` | `InsertInvoiceOnce` làm gì trong một transaction? Vì sao `invoices.event_id` **không** unique? |
+| 7 | ○ | `internal/infra/sqlitedb/sqlitedb.go` | WAL, `busy_timeout`, `_txlock=immediate` để làm gì? Vì sao vẫn phải thử lại khi `SQLITE_BUSY`? |
+| 8 | ★ | `internal/academic/outbox.go`, `relay.go`, `sqlite/store.go` | Dual write là gì? Lease giải quyết gì? Vì sao gửi tuần tự và dừng lô khi lỗi? |
+| 9 | ○ | `cmd/verify/main.go` | Vì sao phải đối chiếu CSDL, không chỉ nhật ký ack? "– (không đăng ký)" và "· (chưa tham gia)" tính thế nào? |
+| 10 | · | `cmd/dashboard/*` | Vì sao chỉ đọc? Trình duyệt chậm thì sao (bỏ khung, không treo)? |
+
+Sau đó đọc các `cmd/*/main.go` (·, mỗi file vài chục dòng – nối các tầng lại), `scripts/e2e.sh` (·) và `web/` (· – phần của Đức).
+
+**Đọc thêm DDIA** (bản PDF trên máy): chương 11 *Stream Processing* – các mục *Messaging systems*, *Keeping systems in sync* (dual writes), *Fault tolerance* (idempotence); chương 4 *Modes of Data Flow*. Đối chiếu với báo cáo mục 2.11. Bản trên máy là bản phát hành sớm, chưa có chương 12 (*end-to-end argument*, *operation identifiers*).
 
 ---
 
