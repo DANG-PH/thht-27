@@ -31,8 +31,6 @@ Giảm: không biết danh sách bên nhận, không cần bên nhận đang ch�
 **7b. Demo dùng những mẫu Enterprise Integration Patterns nào?** [Hùng, Đăng]
 Point-to-Point Channel + Competing Consumers (kịch bản i), Publish-Subscribe Channel + Durable Subscriber + Selective Consumer (kịch bản ii), Guaranteed Delivery, Invalid Message / Dead Letter Channel, Idempotent Receiver, Transactional Outbox. → Báo cáo mục 2.10 (có cột ca kiểm thử chứng minh từng mẫu).
 
-**7c. Bài có liên hệ gì với DDIA (Kleppmann)?** [Đăng]
-Có: hai kịch bản là *load balancing* và *fan-out* (chương 11); load balancing + giao lại làm đảo thứ tự (T2); *dual writes* là lý do dùng outbox (T13); idempotence và mã định danh thao tác là cách đạt "đúng một lần" (T11); tương thích tiến/lùi của hợp đồng thông điệp (chương 4). → Báo cáo mục 2.11.
 
 ---
 

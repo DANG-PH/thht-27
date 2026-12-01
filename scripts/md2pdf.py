@@ -65,6 +65,9 @@ img { display: block; max-width: 100%; max-height: 235mm; object-fit: contain; m
 /* Đoạn chú thích đứng ngay trước ảnh thì luôn đi cùng ảnh, không bị tách sang trang trước. */
 p:has(+ p > img:only-child) { break-after: avoid; }
 p:has(> img:only-child) { break-inside: avoid; }
+/* Đoạn dẫn ngay trước khối code, sơ đồ, danh sách, bảng thì không bị bỏ lại cuối trang. */
+p:has(+ pre), p:has(+ ol), p:has(+ ul), p:has(+ table) { break-after: avoid; }
+pre.mermaid { break-inside: avoid; }
 hr { border: 0; border-top: 1px solid #d9dde5; margin: 14pt 0; }
 strong { color: #0d1426; }
 .cover { background: linear-gradient(135deg, #0a0f1c, #1b2440); color: #fff; border-radius: 10px;

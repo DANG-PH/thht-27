@@ -50,7 +50,7 @@ Tài liệu học riêng: [hoc-tap/](hoc-tap/) – `dang.pdf`, `duc.pdf`, `hung.
 
 **Không cần hiểu sâu Go.** Cần nói được: trình duyệt **không** nối RabbitMQ; web lấy dữ liệu từ Dashboard API qua SSE; mỗi "gói tin" trên sơ đồ là một dòng nhật ký thật; số Ready/Unacked lấy từ trang quản trị RabbitMQ.
 
-**Khi bảo vệ:** điều khiển trang web trong lúc trình diễn (bấm Đăng ký, Hủy, 12 lượt, chuyển tab Topology), giải thích từng phần trên màn hình.
+**Khi bảo vệ:** điều khiển trang web trong lúc trình diễn (bấm Đăng ký, Hủy, Gửi 12 lượt, mở Phụ lục → topology), giải thích từng phần trên màn hình.
 
 **Việc còn lại:**
 
@@ -87,7 +87,7 @@ Tài liệu học riêng: [hoc-tap/](hoc-tap/) – `dang.pdf`, `duc.pdf`, `hung.
 
 Thầy chấm điểm cá nhân theo **mức độ tham gia** và **khả năng giải thích**. Mỗi người cần ít nhất một phần do chính mình làm, commit bằng tài khoản GitHub của mình, và kể lại được "em đã làm gì, vì sao".
 
-**Đức** (chi tiết trong `duc.pdf` mục 7):
+**Đức** (chi tiết trong `duc.pdf` mục 8):
 
 - [ ] Nhận repo `thht-27-fe`, deploy lên Vercel tài khoản của mình.
 - [ ] Tự làm tính năng **lọc nhật ký** (tab Nhật ký): ô nhập lọc theo event ID hoặc tên tiến trình. Commit vào `thht-27-fe`; Đăng chạy `make fe-pull` để đưa về repo chính.

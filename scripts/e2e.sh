@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Chạy toàn bộ kiểm thử tích hợp T1–T12 với RabbitMQ thật và lưu minh chứng vào docs/evidence/.
+# Chạy toàn bộ kiểm thử tích hợp T1–T13 với RabbitMQ thật và lưu minh chứng vào docs/evidence/.
 # Dùng trên Linux/macOS (hoặc Git Bash trên Windows). Cần Docker, curl, python3; Go nếu muốn build lại.
 #
 #   scripts/e2e.sh
