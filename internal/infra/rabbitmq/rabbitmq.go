@@ -168,20 +168,9 @@ type Publisher struct {
 	ch   *amqp.Channel
 }
 
+// NewPublisher không kết nối ngay: kết nối được mở lười ở lần gửi đầu tiên (channelLocked),
+// nên Academic khởi động được cả khi RabbitMQ chưa chạy.
 func NewPublisher(url string) *Publisher { return &Publisher{url: url} }
-
-// Connect kết nối lần đầu, có thử lại trong lúc RabbitMQ đang khởi động.
-func (p *Publisher) Connect(ctx context.Context) error {
-	conn, err := Dial(ctx, p.url)
-	if err != nil {
-		return err
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.conn = conn
-	_, err = p.channelLocked()
-	return err
-}
 
 // channelLocked trả về channel còn sống; nếu kết nối hoặc channel đã đóng thì mở lại (thử một lần).
 func (p *Publisher) channelLocked() (*amqp.Channel, error) {
