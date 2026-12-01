@@ -432,7 +432,7 @@ flowchart LR
 | Server-Sent Events | Dữ liệu một chiều; trình duyệt tự kết nối lại |
 | Dashboard có CORS, nginx chuyển `/api/*` thẳng tới Dashboard | Bản web deploy trên Vercel dùng chung API qua domain |
 
-Trang web theo kiểu bảng điều khiển vận hành: chọn kịch bản, dải chỉ số (đã gửi, đã xử lý, Ready, Unacked, giao lại, trùng bị chặn, outbox); **sơ đồ luồng** – mỗi bản ghi nhật ký mới tạo một chấm chạy đúng đường thông điệp, màu theo loại (đăng ký xanh dương, hủy tím, giao lại vàng, từ chối đỏ), mỗi queue hiện binding đọc từ broker; Academic (danh mục học phần, nút Đăng ký / Hủy); các ứng dụng phía nhận, mỗi ứng dụng một khối riêng; tab bằng chứng (đối chiếu theo quy tắc `verify`, topology, nhật ký). Màu chỉ dùng để mang nghĩa trạng thái; có dark mode và bản điện thoại.
+Trang web xếp theo đúng chiều dữ liệu đi, từ trên xuống: hai tab kịch bản; Academic (nơi bấm Đăng ký / Hủy, gửi hàng loạt, gửi thông điệp lỗi) đặt cạnh **sơ đồ luồng** – mỗi bản ghi nhật ký mới tạo một chấm chạy đúng đường thông điệp, màu theo loại (đăng ký xanh dương, hủy tím, giao lại vàng, từ chối đỏ), mỗi queue hiện binding và số Ready / Unacked / Consumer đọc từ broker; dải 7 chỉ số (đã gửi, đã xử lý, Ready, Unacked, giao lại, trùng bị chặn, outbox chờ gửi); mục "Cần quan sát" và "Thử tình huống lỗi" (cách tái hiện từng sự cố); "Phía nhận" – mỗi ứng dụng dựng lại dữ liệu từ nhật ký của chính nó; cuối cùng là phụ lục bằng chứng (đối chiếu theo quy tắc `verify`, topology, nhật ký). Màu chỉ dùng để mang nghĩa trạng thái; có dark mode, chế độ trình chiếu (chữ to cho máy chiếu) và bản điện thoại.
 
 ---
 
@@ -493,19 +493,19 @@ Chạy bằng `scripts/e2e.sh` với **RabbitMQ 4.1.8 thật trên VPS**, ngày 
 
 ### 5.3. Ảnh trang web khi chạy thật
 
-**Kịch bản (i)** – ba worker chia việc, chỉ số giao lại và trùng bị chặn:
+**Kịch bản (i)** – gửi 12 lượt rồi kill W1 khi đang xử lý: `finance.work` còn 2 consumer trong lúc pm2 khởi động lại W1; hóa đơn 011 được W2 lập sau khi giao lại; phụ lục đối chiếu: 12/12 sự kiện xử lý đúng một lần, ô 011 bị gạch ở W1 và hiện `↻ 011` ở W2:
 
 ![Kịch bản (i)](images/web-tong-quan.png)
 
-**Kịch bản (ii)** – binding của từng queue hiện ngay trên sơ đồ; Game xử lý ít hơn vì không nhận sự kiện hủy; tab Topology đọc binding từ broker:
+**Kịch bản (ii)** – binding của từng queue hiện ngay trên sơ đồ; Finance, Notification, Analytics mỗi bên 14 bản sao, Game chỉ 12 vì binding `student.enrolled` không khớp 2 sự kiện hủy:
 
 ![Kịch bản (ii)](images/web-pubsub.png)
 
-**Notification tạm tắt** – queue riêng giữ thông điệp, các ứng dụng khác vẫn chạy:
+**Notification tạm tắt** – `notification.events` giữ 4 thông điệp (Ready 4), chỉ số subscriber 3/4, khung Notification báo đang tắt; ba ứng dụng còn lại vẫn nhận bình thường:
 
 ![Notification tắt](images/web-notification-tat.png)
 
-**RabbitMQ ngừng hẳn** – Academic vẫn nhận đăng ký, ô Academic báo "outbox: 4 chờ gửi bù":
+**RabbitMQ ngừng hẳn** – trang báo không đọc được broker nhưng Academic vẫn nhận đăng ký: ô Academic báo "outbox: 4 chờ gửi bù", chỉ số outbox chờ gửi = 4; broker chạy lại thì relay gửi bù và số này về 0:
 
 ![Outbox](images/web-outbox.png)
 
