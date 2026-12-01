@@ -13,7 +13,12 @@ Thêm các cơ chế độ tin cậy, mỗi cơ chế có ca kiểm thử chạy
 - Phân công: [docs/phan-cong.md](docs/phan-cong.md) · Câu hỏi vấn đáp: [docs/van-dap.md](docs/van-dap.md) · Kịch bản trình diễn: [docs/kich-ban-demo.md](docs/kich-ban-demo.md)
 - Tài liệu học cho từng thành viên: [docs/hoc-tap/](docs/hoc-tap/)
 
-Backend **Go 1.25**, web **Next.js 16**. Mọi dữ liệu trong `data/enrollments.csv` là **dữ liệu giả lập**.
+Hai repo:
+
+- **Repo này – backend** (Go 1.25, RabbitMQ), triển khai, kiểm thử, báo cáo.
+- **Giao diện** (Next.js 16): <https://github.com/DANG-PH/thht-27-fe> – chỉ đọc dữ liệu qua Dashboard API của repo này.
+
+Mọi dữ liệu trong `data/enrollments.csv` là **dữ liệu giả lập**.
 
 ![Trang web demo](docs/images/web-pubsub.png)
 
@@ -63,9 +68,21 @@ Backend **Go 1.25**, web **Next.js 16**. Mọi dữ liệu trong `data/enrollmen
 | Transactional Outbox | `internal/academic` + `academic/sqlite` | RabbitMQ ngừng vẫn nhận đăng ký, gửi bù khi broker sống |
 | Tự kết nối lại | consumer + publisher | Broker khởi động lại không phải bật lại tiến trình |
 
-## Cấu trúc thư mục
+## Cấu trúc thư mục – đọc repo này thế nào
 
-Theo khuôn dự án Go của nhóm (golang-base / game-service-go): `cmd/` mỏng, nghiệp vụ trong `internal/<nghiệp vụ>`, hạ tầng trong `internal/infra`, tầng nhận thông điệp trong `internal/transport`.
+Repo có ba nhóm thư mục. Chỉ nhóm 1 là code; hai nhóm còn lại đọc khi cần.
+
+| Nhóm | Thư mục | Là gì | Khi nào đọc |
+|---|---|---|---|
+| **1. Code Go** – giống game-service-go | `go.mod`, `cmd/`, `internal/` | 9 chương trình (`cmd/*`) dùng chung các package trong `internal/` | Đọc chính – thứ tự trong [docs/hoc-tap/dang.md](docs/hoc-tap/dang.md) mục 2 |
+| **2. Chạy và triển khai** | `docker-compose.yml`, `rabbitmq/`, `scripts/`, `deploy/`, `Makefile`, `.github/workflows/` | RabbitMQ, bật/tắt demo trên máy, kiểm thử tích hợp `e2e.sh`, deploy VPS (pm2), CI | Khi chạy demo, chạy kiểm thử, deploy |
+| **3. Không phải code** | `docs/`, `data/` | Báo cáo, minh chứng kiểm thử, ảnh, tài liệu học, Postman; dữ liệu giả lập CSV | Khi viết báo cáo, ôn vấn đáp |
+
+`bin/`, `logs/`, `state/`, `.fe/`, `release.tar.gz` sinh ra khi chạy/build, không có trên git.
+
+**Vì sao nhiều hơn game-service-go:** game-service-go là **một** service; repo này là **cả một hệ thống demo** (một producer, ba worker, bốn subscriber, công cụ đối chiếu, API cho web) cùng phần chạy thử và báo cáo để nộp. Các chương trình dùng chung hợp đồng thông điệp (`internal/event`) và tầng RabbitMQ (`internal/infra/rabbitmq`, `internal/transport/consumer`), nên để chung một module Go. Phần dùng chung cho nhiều dự án (nginx) nằm ở repo nginx-service riêng; giao diện nằm ở repo `thht-27-fe`.
+
+Nhóm 1 theo khuôn của nhóm (golang-base / game-service-go): `cmd/` mỏng, nghiệp vụ trong `internal/<nghiệp vụ>`, hạ tầng trong `internal/infra`, tầng nhận thông điệp trong `internal/transport`.
 
 ```
 cmd/academic              Producer: dòng lệnh, hoặc HTTP với -serve
@@ -86,10 +103,15 @@ internal/infra/rabbitmq   Kết nối, topology, publisher, so khớp topic
 internal/infra/sqlitedb   Mở SQLite dùng chung (WAL, khóa, thử lại khi BUSY)
 internal/transport/consumer  Vòng lặp nhận: ack/nack, prefetch, DLQ, tự kết nối lại   ← file quan trọng nhất
 internal/evidence         Nhật ký bằng chứng logs/*.jsonl
-web/                      Trang web Next.js
-scripts/                  start-all.sh, stop.sh, e2e.sh, deploy-remote.sh
-deploy/                   Cấu hình pm2
-docs/                     Báo cáo, minh chứng, ảnh, tài liệu học
+internal/tuition          Học phí: 450.000 đ / tín chỉ
+
+scripts/start-all.sh, stop.sh   Bật / tắt demo trên máy (từng tiến trình)
+scripts/reset-demo.sh           Xóa dữ liệu demo về 0
+scripts/e2e.sh                  Kiểm thử tích hợp T1–T13, ghi minh chứng vào docs/evidence/
+scripts/deploy-remote.sh        Chạy trên VPS khi deploy
+scripts/md2pdf.py               Xuất báo cáo, tài liệu học ra PDF
+deploy/ecosystem.config.js      Cấu hình pm2 trên VPS
+docs/bao-cao.md, evidence/, hoc-tap/, postman/, images/
 ```
 
 ## Cài đặt (máy cá nhân)
@@ -99,7 +121,7 @@ Cần Docker, Go ≥ 1.25, Node.js ≥ 20.9. **Mọi lệnh chạy từ thư m�
 ```bash
 docker compose up -d --wait        # RabbitMQ, trang quản trị http://localhost:15672 (demo / demo)
 go test ./...                      # kiểm thử đơn vị
-cd web && npm install && cd ..     # cài web (một lần)
+git clone https://github.com/DANG-PH/thht-27-fe ../thht-27-fe && (cd ../thht-27-fe && npm install)   # giao diện (một lần)
 ```
 
 Cấu hình qua biến môi trường hoặc file `.env` ở thư mục gốc: `AMQP_URL` (hoặc `RABBITMQ_USER`/`RABBITMQ_PASS`/`AMQP_PORT`), `LOG_DIR` (mặc định `logs`), `FINANCE_DB`, `ACADEMIC_DB` (mặc định trong `state/`).
@@ -108,15 +130,15 @@ Cấu hình qua biến môi trường hoặc file `.env` ở thư mục gốc: `
 
 ```bash
 scripts/start-all.sh               # RabbitMQ, Academic (HTTP), Dashboard API, 3 worker, 4 subscriber
-cd web && npm run dev              # http://localhost:3000
+cd ../thht-27-fe && npm run dev    # giao diện: http://localhost:3000 (tự nối Dashboard 127.0.0.1:8080)
 ```
 
 | Muốn cho thấy | Thao tác | Quan sát |
 |---|---|---|
-| Chia tải | Tab (i), bấm "12 lượt" | Gói tin chia cho 3 worker; mỗi hóa đơn ghi worker nào lập |
-| Worker chết khi chưa ack | Tab (i), "12 lượt", ngay sau đó `scripts/stop.sh -9 W1` | Gói tin vàng ↻; chỉ số "Giao lại" tăng; ô của W1 bị gạch ở tab Đối chiếu |
+| Chia tải | Tab (i), bấm "Gửi 12 lượt" | Gói tin chia cho 3 worker; mỗi hóa đơn ghi worker nào lập |
+| Worker chết khi chưa ack | Tab (i), "Gửi 12 lượt", ngay sau đó `scripts/stop.sh -9 W1` | Gói tin vàng ↻; chỉ số "Giao lại" tăng; ô của W1 bị gạch ở Phụ lục → đối chiếu |
 | Bản sao cho mọi subscriber | Tab (ii), "6 lượt" | Mỗi sự kiện tách thành 4 gói tin; hóa đơn, hộp thư, thống kê, bản đồ cùng cập nhật |
-| **Nhận theo đăng ký** | Tab (ii), bấm "Hủy" một học phần | Gói tin tím tới Finance, Notification, Analytics – **không tới Game**; tab Topology |
+| **Nhận theo đăng ký** | Tab (ii), bấm "Hủy" một học phần | Gói tin tím tới Finance, Notification, Analytics – **không tới Game**; Phụ lục → topology |
 | Subscriber tạm tắt | `scripts/stop.sh notification`, rồi gửi | Ô Notification "đang tắt", Ready của queue tăng; `scripts/start-all.sh` → nhận đủ |
 | Thông điệp sai hợp đồng | Bấm "Thông điệp lỗi" | Chấm đỏ vào `academic.dead-letter` |
 | **RabbitMQ ngừng hẳn** | `docker compose stop rabbitmq`, bấm Đăng ký, rồi `docker compose start rabbitmq` | Đăng ký vẫn được nhận; "Outbox chờ gửi" tăng rồi về 0; worker tự kết nối lại |
@@ -183,16 +205,12 @@ Chứng chỉ: certbot `--webroot` với cấu hình riêng `/etc/letsencrypt/th
 | RabbitMQ ngừng hẳn | `docker stop nmtht-rabbitmq` … `docker start nmtht-rabbitmq` |
 | Trang quản trị RabbitMQ | `ssh -L 15672:127.0.0.1:15672 root@<ip>` rồi mở http://localhost:15672 (tài khoản trong `/root/thht-27/.env`) |
 
-### Giao diện trên Vercel – repo FE riêng `thht-27-fe`
+### Giao diện – repo `thht-27-fe`
 
-`web/` được tách thành repo riêng <https://github.com/DANG-PH/thht-27-fe> (bằng `git subtree`, giữ lịch sử) để người làm FE tự deploy lên Vercel. `web/` ở repo này vẫn là bản gốc; đồng bộ hai chiều:
+Giao diện nằm ở repo riêng <https://github.com/DANG-PH/thht-27-fe> (người làm FE sở hữu). Repo này không chứa mã giao diện:
 
-```bash
-make fe-push    # web/ → thht-27-fe
-make fe-pull    # thht-27-fe → web/
-```
-
-Trên Vercel: import `thht-27-fe` (Root Directory `./`), biến `NEXT_PUBLIC_API_URL = https://thht27.dangpham.id.vn`. Trình duyệt gọi thẳng `https://thht27.dangpham.id.vn/api/*` (Dashboard có CORS). Vercel chỉ cho **chủ repo** import repo thuộc tài khoản cá nhân, nên repo FE phải nằm ở tài khoản của người deploy (chuyển quyền sở hữu hoặc fork). Chi tiết: README của `thht-27-fe`.
+- **Trên VPS:** `make release` / `make deploy` tự tải nhánh `main` của `thht-27-fe` về `.fe/`, build rồi đóng gói cùng backend. FE vừa sửa xong muốn lên VPS: chạy lại `make deploy` (hoặc *Run workflow* ở tab Actions). Build từ bản đang sửa trên máy: `make release FE_DIR=../thht-27-fe`.
+- **Trên Vercel:** import `thht-27-fe` (Root Directory `./`), biến `NEXT_PUBLIC_API_URL = https://thht27.dangpham.id.vn`. Trình duyệt gọi thẳng `https://thht27.dangpham.id.vn/api/*` (Dashboard có CORS). Vercel chỉ cho **chủ repo** import repo thuộc tài khoản cá nhân, nên repo FE phải nằm ở tài khoản của người deploy (chuyển quyền sở hữu hoặc fork). Chi tiết: README của `thht-27-fe`.
 
 ## Viết một subscriber mới
 

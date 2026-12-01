@@ -18,18 +18,22 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: go vet, go test
+        run: make test
+
+      # Giao diện ở repo riêng (public): tải nhánh main về .fe/ để đóng gói cùng backend.
+      - name: Tải giao diện từ thht-27-fe
+        run: make fe
+
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: "npm"
-          cache-dependency-path: web/package-lock.json
-
-      - name: go vet, go test, kiểm tra kiểu web
-        run: make test
+          cache-dependency-path: .fe/package-lock.json
 
       # Build trên runner (7GB RAM, miễn phí) rồi chỉ chép kết quả sang VPS:
       # VPS dùng chung RAM với nhiều dịch vụ khác, build ở đó dễ chết giữa chừng.
-      - name: Đóng gói release (Go linux/amd64 + web standalone)
+      - name: Đóng gói release (Go linux/amd64 + giao diện standalone)
         run: make release
 
       - name: Lưu release làm artifact

@@ -281,10 +281,13 @@ Dashboard gửi SSE "record" ──► useEventStream: pending.push(r); sau 80 m
 Không cần Docker hay Go. Cần Node.js ≥ 20.9.
 
 ```bash
-cd web
+git clone https://github.com/DANG-PH/thht-27-fe
+cd thht-27-fe
 npm install
 NEXT_PUBLIC_API_URL=https://thht27.dangpham.id.vn npm run dev    # mở http://localhost:3000
 ```
+
+Nếu chạy cả backend trên máy (`scripts/start-all.sh` trong repo `thht-27`) thì bỏ biến `NEXT_PUBLIC_API_URL`: giao diện tự nối Dashboard ở `127.0.0.1:8080`.
 
 Windows PowerShell: `$env:NEXT_PUBLIC_API_URL="https://thht27.dangpham.id.vn"; npm run dev`.
 
@@ -294,16 +297,19 @@ Kiểm tra trước khi commit: `npm run typecheck` và `npm run build` không l
 
 ## 6. Repo FE riêng và deploy lên Vercel
 
-Giao diện có repo riêng **<https://github.com/DANG-PH/thht-27-fe>**, tách từ thư mục `web/` của repo chính (giữ nguyên lịch sử commit). Backend vẫn chạy trên VPS của Đăng; Vercel chỉ chạy giao diện.
+Nhóm có **hai repo**: backend `thht-27` (Đăng) và giao diện **<https://github.com/DANG-PH/thht-27-fe>** (Đức). Mã giao diện **chỉ** nằm ở `thht-27-fe`. Backend chạy trên VPS của Đăng; giao diện chạy ở hai nơi:
 
-Vercel chỉ cho **chủ repo** import repo thuộc tài khoản cá nhân, nên repo phải thuộc tài khoản GitHub của Đức: Đăng chuyển quyền sở hữu sang Đức (hoặc Đức bấm *Fork*).
+- **Vercel** (tài khoản Đức): tự deploy mỗi lần Đức push lên `main`.
+- **VPS** (`thht27.dangpham.id.vn`): khi Đăng chạy `make deploy`, lệnh này tự tải nhánh `main` của `thht-27-fe` về build cùng backend.
 
-1. Nhận repo `thht-27-fe` về tài khoản của Đức (chấp nhận lời mời chuyển quyền, hoặc *Fork*).
+Vercel chỉ cho **chủ repo** import repo thuộc tài khoản cá nhân, nên repo phải thuộc tài khoản GitHub của Đức. **Nên nhận chuyển quyền**, không fork: chuyển quyền thì vẫn chỉ có một repo giao diện, link cũ GitHub tự chuyển hướng nên lệnh build của Đăng vẫn chạy. Nếu buộc phải fork, báo Đăng đổi `FE_REPO` trong `Makefile` sang repo của Đức, nếu không bản trên VPS sẽ không có thay đổi của Đức.
+
+1. Nhận repo `thht-27-fe` về tài khoản của Đức (chấp nhận lời mời chuyển quyền trong email / thông báo GitHub).
 2. <https://vercel.com> → đăng nhập bằng GitHub → **Add New… → Project** → chọn `thht-27-fe`. Framework: Next.js (tự nhận). Root Directory: `./`.
 3. **Environment Variables:** `NEXT_PUBLIC_API_URL` = `https://thht27.dangpham.id.vn` (không có `/` ở cuối).
 4. **Deploy.** Mở link `*.vercel.app`: chấm "trực tiếp" xanh là đã nhận dữ liệu. Bấm Đăng ký thử, thấy chấm chạy.
 5. Từ đó mỗi lần push lên `main`, Vercel tự deploy lại; GitHub Actions của repo chạy typecheck + build.
-6. Sửa giao diện xong, báo Đăng chạy `make fe-pull` để đưa về repo chính trước khi deploy VPS.
+6. Sửa giao diện xong và push lên `main`: Vercel tự cập nhật; báo Đăng chạy `make deploy` để bản trên VPS (dùng khi bảo vệ) cũng cập nhật.
 
 | Hiện tượng | Nguyên nhân thường gặp |
 |---|---|
@@ -385,7 +391,7 @@ export function EventFeed({ records }: { records: EvRecord[] }) {
 - Xóa ô → như cũ.
 - `npm run typecheck` và `npm run build` không lỗi; xem cả chế độ tối (đổi giao diện máy sang Dark).
 
-**Nộp:** commit vào `thht-27-fe` (ví dụ `feat: lọc nhật ký theo event ID / tiến trình`), push → GitHub Actions xanh → Vercel tự deploy → báo Đăng chạy `make fe-pull`.
+**Nộp:** commit vào `thht-27-fe` (ví dụ `feat: lọc nhật ký theo event ID / tiến trình`), push → GitHub Actions xanh → Vercel tự deploy → báo Đăng chạy `make deploy` để bản trên VPS cũng có.
 
 **Khi vấn đáp, kể được:** dữ liệu bảng đến từ đâu (SSE → `useEventStream` → mảng `records` → props của `EventFeed`); vì sao lọc trước khi cắt 80 dòng; vì sao không cần gọi thêm API (dữ liệu đã có sẵn trong trình duyệt).
 

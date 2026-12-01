@@ -7,7 +7,7 @@
 - **10 phút trước:** Đức mở <https://thht27.dangpham.id.vn> (hoặc bản Vercel), tab (i), bấm nút **Trình chiếu** ở thanh trên (phóng to 125% cho máy chiếu), rồi F11.
 - Đăng mở terminal SSH vào VPS, gõ sẵn `pm2 ls` để kiểm tra 10 tiến trình `thht27-*` đều *online*.
 - Hùng mở sẵn `docs/evidence/summary.txt` và trang quản trị RabbitMQ (`ssh -L 15672:127.0.0.1:15672 root@<ip>` → http://localhost:15672).
-- Nếu mạng phòng thi yếu: chạy bản trên máy (`scripts/start-all.sh` + `cd web && npm run dev`).
+- Nếu mạng phòng thi yếu: chạy bản trên máy (`scripts/start-all.sh` + `npm run dev` trong repo `thht-27-fe`).
 
 ---
 

@@ -10,7 +10,7 @@
 | [Họ tên] Đức | [MSSV] | Trang web demo Next.js, deploy giao diện lên Vercel, phần trình diễn |
 | [Họ tên] Hùng | [MSSV] | Kiểm thử T1–T13 và minh chứng, phần lý thuyết, Postman/trang quản trị RabbitMQ |
 
-- Mã nguồn: <https://github.com/DANG-PH/thht-27>
+- Mã nguồn backend: <https://github.com/DANG-PH/thht-27> · Giao diện: <https://github.com/DANG-PH/thht-27-fe>
 - Demo trực tuyến: <https://thht27.dangpham.id.vn>
 
 ---
@@ -208,7 +208,7 @@ Trong RabbitMQ, *Invalid Message Channel* và *Dead Letter Channel* dùng chung 
 | Game | Subscriber thứ tư, thêm sau, chỉ đăng ký `student.enrolled` | `cmd/game-sub` |
 | Verify | Đối chiếu nhật ký và CSDL, kết luận đạt/không đạt | `cmd/verify` |
 | Dashboard API | Dịch vụ chỉ đọc cho web: SSE nhật ký, số liệu queue, binding, outbox | `cmd/dashboard` |
-| Trang web demo | Trình diễn trực quan theo thời gian thực | `web/` (Next.js) |
+| Trang web demo | Trình diễn trực quan theo thời gian thực | repo `thht-27-fe` (Next.js) |
 | Kiểm thử tự động | T1–T13 với RabbitMQ thật, lưu minh chứng | `scripts/e2e.sh` |
 
 Ngôn ngữ: **Go 1.25** với `github.com/rabbitmq/amqp091-go` (thư viện AMQP chính thức), `modernc.org/sqlite` (SQLite thuần Go); web **Next.js 16** (React 19, TypeScript).
@@ -428,7 +428,7 @@ go test ./...                          # kiểm thử đơn vị
 scripts/e2e.sh                         # kiểm thử tích hợp T1–T13, lưu vào docs/evidence/
 
 scripts/start-all.sh                   # Academic (HTTP), Dashboard, 3 worker, 4 subscriber
-cd web && npm install && npm run dev   # http://localhost:3000
+cd ../thht-27-fe && npm install && npm run dev   # giao diện (repo riêng), http://localhost:3000
 ```
 
 Yêu cầu: Docker, Go ≥ 1.25, Node.js ≥ 20.9. Chạy lại từ đầu: `scripts/stop.sh && docker compose down -v && rm -rf logs state`.
@@ -570,7 +570,7 @@ T9: 12 sự kiện × 500 ms, 1 worker mất 6,4 s, 3 worker mất 2,3 s – nha
 | Thành viên | Phụ trách | Sản phẩm |
 |---|---|---|
 | Đăng | Kiến trúc tổng thể; `internal/*`, các chương trình Go; idempotent, outbox, tự kết nối lại; `verify`; VPS, nginx, HTTPS, pm2, CI/CD | Mã nguồn backend, mục 3 và 6 của báo cáo |
-| Đức | Trang web Next.js (`web/`); deploy giao diện lên Vercel; kịch bản trình diễn | Trang web, mục 3.11, ảnh minh họa |
+| Đức | Trang web Next.js (repo `thht-27-fe`); deploy giao diện lên Vercel; kịch bản trình diễn | Trang web, mục 3.11, ảnh minh họa |
 | Hùng | Chạy và giải thích T1–T13; minh chứng `docs/evidence`; Postman; trang quản trị RabbitMQ; phần lý thuyết | Mục 2 và 5 của báo cáo, bộ minh chứng |
 
 Mỗi thành viên có tài liệu học riêng trong `docs/hoc-tap/` để hiểu toàn bộ luồng, không chỉ phần mình làm.

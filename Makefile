@@ -8,31 +8,44 @@ APP_PATH ?= /root/thht-27
 SSH := ssh -i $(SSH_KEY) -o BatchMode=yes
 SCP := scp -i $(SSH_KEY) -o BatchMode=yes
 
-.PHONY: help test build web release run stop reset e2e deploy pdf fe-push fe-pull
+.PHONY: help test build fe web release run stop reset e2e deploy pdf
+
+# Giao diện nằm ở repo riêng thht-27-fe. Mặc định make tự tải bản mới nhất (nhánh main) về .fe/
+# (thư mục ẩn, không commit, Go bỏ qua). Build từ bản đang sửa trên máy: make release FE_DIR=../thht-27-fe
+FE_REPO ?= https://github.com/DANG-PH/thht-27-fe.git
+FE_REF ?= main
+FE_DIR ?= .fe
 
 help: ## Liệt kê các lệnh
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-9s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-9s %s\n", $$1, $$2}'
 
-test: ## go vet + go test + kiểm tra kiểu TypeScript của web
+test: ## go vet + go test
 	go vet ./...
 	go test ./...
-	cd web && npm ci --no-audit --no-fund && npm run typecheck
 
 build: ## Build các chương trình Go vào bin/ (cho máy đang dùng)
 	go build -o bin/ ./cmd/...
 
-web: ## Build web Next.js (bản tự chứa, ở web/.next/standalone)
-	cd web && npm ci --no-audit --no-fund && npm run build
+fe: ## Tải giao diện (repo thht-27-fe, nhánh main) về .fe/ để build
+	@if [ "$(FE_DIR)" = ".fe" ]; then \
+		if [ -d .fe/.git ]; then git -C .fe fetch -q --depth 1 origin $(FE_REF) && git -C .fe reset -q --hard FETCH_HEAD; \
+		else git clone -q --depth 1 --branch $(FE_REF) $(FE_REPO) .fe; fi; \
+	fi
+	@echo "Giao diện: $(FE_DIR) @ $$(git -C $(FE_DIR) rev-parse --short HEAD)"
 
-release: web ## Đóng gói release.tar.gz chạy trên VPS Linux amd64
+web: fe ## Build giao diện Next.js (bản tự chứa) từ repo thht-27-fe
+	cd $(FE_DIR) && npm ci --no-audit --no-fund && npm run build
+
+release: web ## Đóng gói release.tar.gz (Go + giao diện) chạy trên VPS Linux amd64
 	rm -rf .release && mkdir -p .release/bin
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o .release/bin/ ./cmd/...
-	cp -r web/.next/standalone .release/web-dist
-	cp -r web/.next/static .release/web-dist/.next/static
+	cp -r $(FE_DIR)/.next/standalone .release/web-dist
+	cp -r $(FE_DIR)/.next/static .release/web-dist/.next/static
+	git -C $(FE_DIR) rev-parse --short HEAD > .release/web-dist/WEB_COMMIT
 	tar -czf release.tar.gz -C .release .
 	@echo "Đã tạo release.tar.gz ($$(du -h release.tar.gz | cut -f1))"
 
-run: build ## Chạy toàn bộ demo trên máy (Linux/macOS); web: cd web && npm run dev
+run: build ## Chạy toàn bộ demo trên máy (Linux/macOS); giao diện chạy từ repo thht-27-fe
 	scripts/start-all.sh
 
 stop: ## Dừng demo trên máy
@@ -52,12 +65,3 @@ deploy: release ## Deploy thủ công lên VPS: make deploy VPS=root@<ip>
 
 pdf: ## Xuất báo cáo và tài liệu học ra PDF (cần python3-markdown, Chrome)
 	python3 scripts/md2pdf.py
-
-# Repo FE riêng (Vercel) được tách từ web/ bằng git subtree, giữ nguyên lịch sử.
-FE_REPO ?= https://github.com/DANG-PH/thht-27-fe.git
-
-fe-push: ## Đẩy thay đổi của web/ sang repo FE riêng (thht-27-fe)
-	git subtree push --prefix=web $(FE_REPO) main
-
-fe-pull: ## Lấy thay đổi từ repo FE riêng về web/ (tạo commit merge)
-	git subtree pull --prefix=web $(FE_REPO) main -m "chore(web): đồng bộ từ thht-27-fe"

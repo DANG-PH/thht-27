@@ -103,6 +103,9 @@ Mỗi ứng dụng sở hữu dữ liệu của mình, không đọc CSDL của 
 **28. Hợp đồng thông điệp gồm gì? Đổi hợp đồng thì sao?** [Đăng, Hùng]
 `event_id`, `event_type`, `schema_version`, `student_id`, `course_id`, `credits`... Consumer bỏ qua trường lạ (tolerant reader) nên thêm trường không phá ai; đổi không tương thích thì tăng `schema_version`. → `internal/event/event.go`.
 
+
+**28b. Vì sao giao diện là repo riêng, còn 9 chương trình Go lại chung một repo?** [Đăng, Đức]
+Giao diện do Đức sở hữu, deploy độc lập (Vercel) và chỉ nói chuyện với backend qua HTTP (Dashboard API) – tách repo đúng theo ranh giới sở hữu và deploy. 9 chương trình Go là các tiến trình **riêng biệt khi chạy** (chỉ giao tiếp qua RabbitMQ – đó là điều đề yêu cầu), nhưng dùng chung hợp đồng thông điệp (`internal/event`) và tầng RabbitMQ (`internal/infra/rabbitmq`, `internal/transport/consumer`); tách 9 repo thì phải phát hành các gói này thành module có phiên bản – nặng mà không thêm gì cho bài. Khi mỗi service do một nhóm riêng phát triển và deploy độc lập thì mới nên tách repo (như các service của Backend_NRO).
 ---
 
 ## D. Trang web và kiểm thử

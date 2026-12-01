@@ -16,8 +16,5 @@ bin/
 release.tar.gz
 web-dist/
 
-web/node_modules/
-web/.next/
-web/next-env.d.ts
-web/.env.local
-web/*.tsbuildinfo
+# Giao diện tải từ repo thht-27-fe để build (make fe), không thuộc repo này
+.fe/

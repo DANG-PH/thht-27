@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Khởi động toàn bộ demo (Linux/macOS/Git Bash): RabbitMQ, Academic (HTTP), Dashboard API,
 # 3 Finance Worker và 4 subscriber. Chạy lại lệnh này để bật lại những tiến trình đã dừng.
-# Web Next.js chạy riêng: cd web && npm install && npm run dev
+# Giao diện ở repo riêng thht-27-fe: clone về, npm install && npm run dev (tự nối Dashboard 127.0.0.1:8080).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p bin .run
@@ -31,7 +31,8 @@ start game bin/game-sub
 
 cat <<'EOF'
 
-Web:                         cd web && npm install && npm run dev   →  http://localhost:3000
+Giao diện (repo thht-27-fe):  git clone https://github.com/DANG-PH/thht-27-fe ../thht-27-fe
+                             cd ../thht-27-fe && npm install && npm run dev   →  http://localhost:3000
 Trang quản trị RabbitMQ:     http://localhost:15672  (demo / demo)
 Tắt tạm một subscriber:      scripts/stop.sh notification
 Giả lập worker chết:         gửi ở kịch bản (i), rồi ngay lập tức  scripts/stop.sh -9 W1

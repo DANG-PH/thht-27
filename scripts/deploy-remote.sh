@@ -57,7 +57,7 @@ pm2 save >/dev/null
 for i in $(seq 1 30); do
 	if curl -fsS "http://127.0.0.1:${WEB_PORT}/" -o /dev/null &&
 		curl -fsS "http://${DASHBOARD_ADDR}/api/health" -o /dev/null; then
-		echo "Deploy xong: web ở cổng ${WEB_PORT}, commit $(git rev-parse --short HEAD)"
+		echo "Deploy xong: web ở cổng ${WEB_PORT}, backend commit $(git rev-parse --short HEAD), giao diện (thht-27-fe) commit $(cat web-dist/WEB_COMMIT 2>/dev/null || echo '?')"
 		pm2 ls --namespace thht27 2>/dev/null || pm2 ls
 		exit 0
 	fi

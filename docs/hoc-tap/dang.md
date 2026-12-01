@@ -51,7 +51,7 @@ Mỗi ô dưới đây là **một chương trình riêng** (một file `main.go
 | Analytics | `cmd/analytics-sub` | Kịch bản (ii): subscriber `#` | `thht27-analytics` |
 | Game | `cmd/game-sub` | Kịch bản (ii): subscriber `student.enrolled`, **thêm sau** | `thht27-game` |
 | Dashboard | `cmd/dashboard` | API **chỉ đọc** cho web: đọc log, hỏi RabbitMQ, chuyển tiếp lệnh gửi sang Academic | `thht27-dashboard`, cổng 18028 |
-| Web | `web/` (Next.js) | Giao diện | `thht27-web`, cổng 3027 |
+| Giao diện | **repo riêng** `thht-27-fe` (Next.js) | Trang web demo | `thht27-web`, cổng 3027 |
 | RabbitMQ | `docker-compose.yml` | Broker | container `nmtht-rabbitmq` |
 | Verify | `cmd/verify` | Công cụ dòng lệnh đối chiếu log + CSDL, in ĐẠT/KHÔNG ĐẠT | chạy tay |
 
@@ -119,6 +119,20 @@ Mỗi dòng log là một JSON, ví dụ:
 ---
 
 ## 2. Bản đồ code và thứ tự đọc
+
+### 2.0. Bản đồ repo – đọc gì, bỏ qua gì
+
+Repo backend nhiều thư mục hơn game-service-go vì nó chứa **cả hệ thống demo** (9 chương trình) cùng phần chạy thử và báo cáo để nộp. Chia ba nhóm; **chỉ nhóm 1 là code cần đọc kỹ**:
+
+| Nhóm | Thư mục | Đọc thế nào |
+|---|---|---|
+| 1. Code Go – giống game-service-go | `go.mod`, `cmd/`, `internal/` | Đọc chính, theo bảng 2.2 |
+| 2. Chạy và triển khai | `Makefile`, `docker-compose.yml`, `rabbitmq/demo.conf`, `scripts/`, `deploy/`, `.github/workflows/` | Đọc khi cần: `make help` liệt kê mọi lệnh; mục 6 tài liệu này giải thích deploy |
+| 3. Không phải code | `docs/` (báo cáo, minh chứng, tài liệu học, Postman, ảnh), `data/enrollments.csv` (dữ liệu giả lập) | Đọc khi ôn vấn đáp |
+
+Giao diện ở **repo riêng** `thht-27-fe` (phần của Đức) – bạn chỉ cần biết nó nhận dữ liệu từ `cmd/dashboard` qua SSE. `bin/`, `logs/`, `state/`, `.fe/`, `release.tar.gz` sinh ra khi chạy/build, không có trên git.
+
+So với game-service-go: game-service-go có **một** `cmd/api/main.go` và các gói nghiệp vụ của một service; repo này có **9** `cmd/*/main.go` (mỗi cái một tiến trình riêng khi chạy) dùng chung `internal/`. Từng `main.go` chỉ vài chục dòng nối các tầng; phần đáng đọc nằm trong `internal/`.
 
 ### 2.1. Các tầng (theo khuôn game-service-go)
 
@@ -527,13 +541,13 @@ VPS (dùng chung nhiều dự án – chỉ đụng tới thht27-* và nmtht-rab
 
 ### 6.3. Deploy
 
-1. Máy mình (cần Go 1.25, Node 20): `make fe-pull` nếu Đức vừa sửa giao diện ở repo FE.
+1. Máy mình cần Go 1.25 và Node 20. Giao diện lấy từ nhánh `main` của repo `thht-27-fe` – Đức push xong là đủ.
 2. `git push` lên `main` (VPS sẽ `git reset --hard origin/main`).
-3. `make deploy VPS=root@<ip VPS>`: build bản Linux tĩnh (`make release` → `release.tar.gz`), chép sang VPS, chạy `scripts/deploy-remote.sh` (giải nén, thay `bin/` và `web-dist/`, `docker compose up -d --wait`, `pm2 startOrReload`, kiểm tra sống). Khóa SSH mặc định `~/.ssh/id_ed25519_vps`.
+3. `make deploy VPS=root@<ip VPS>`: tải giao diện từ `thht-27-fe` về `.fe/`, build Go bản Linux tĩnh và giao diện (`make release` → `release.tar.gz`), chép sang VPS, chạy `scripts/deploy-remote.sh` (giải nén, thay `bin/` và `web-dist/`, `docker compose up -d --wait`, `pm2 startOrReload`, kiểm tra sống). Khóa SSH mặc định `~/.ssh/id_ed25519_vps`.
 
 Build trên máy mình chứ không build trên VPS vì VPS dùng chung, ít RAM. GitHub Actions đã có job deploy nhưng **cần thêm secrets** `VPS_HOST`, `VPS_SSH_KEY` (khóa `~/.ssh/id_ed25519_cicd`, đã được VPS chấp nhận) thì job mới chạy.
 
-Repo FE `thht-27-fe` tách từ `web/` bằng `git subtree`: `make fe-push` (web/ → thht-27-fe), `make fe-pull` (thht-27-fe → web/).
+Hai repo: backend `thht-27` và giao diện `thht-27-fe`. Giao diện **không** nằm trong repo backend; `make fe` tải nó về `.fe/` khi build. Build từ bản giao diện đang sửa trên máy: `make release FE_DIR=../thht-27-fe`. Sau khi chuyển quyền `thht-27-fe` cho Đức, link cũ vẫn được GitHub chuyển hướng; nên sửa `FE_REPO` trong `Makefile` sang link mới cho rõ ràng.
 
 ### 6.4. Sự cố khi trình diễn
 
@@ -577,6 +591,7 @@ Ban đầu `verify` chỉ đọc nhật ký ack. Khi làm T11a (chết sau khi g
 10. Đổi Finance sang PostgreSQL: sửa những file nào, không phải sửa file nào?
 11. Subscriber mới bật hôm nay có nhận được sự kiện hôm qua không? Vì sao?
 12. Có đảm bảo thứ tự sự kiện không?
+13. Vì sao giao diện là repo riêng, còn 9 chương trình Go lại chung một repo?
 
 ---
 
@@ -594,6 +609,7 @@ Ban đầu `verify` chỉ đọc nhật ký ack. Khi làm T11a (chết sau khi g
 10. Viết `internal/finance/postgres` cài đặt `finance.Repository` (bảng `processed_events` vẫn có `PRIMARY KEY`, transaction dùng `SELECT … FOR UPDATE` hoặc `INSERT … ON CONFLICT DO NOTHING` thay cho `BEGIN IMMEDIATE`); sửa dòng mở CSDL trong `cmd/finance-worker/main.go` và `cmd/verify/main.go` (đếm hóa đơn). Không sửa: `internal/finance` (nghiệp vụ), `consumer`, `rabbitmq`, Academic, các subscriber (chúng không dùng CSDL Finance).
 11. Không. Exchange không lưu thông điệp; nó chỉ chép vào những queue **đang tồn tại** lúc publish. Queue của subscriber mới được tạo khi nó bật lần đầu. `verify` đánh dấu "· chưa tham gia" (T6). Muốn đọc lại quá khứ thì phải dùng log bền như Kafka hoặc RabbitMQ Streams.
 12. Relay gửi theo đúng thứ tự ghi. Nhưng khi nhiều worker cùng xử lý và có giao lại, thứ tự **hoàn thành** có thể đảo: T2 có `ev-dfdf-006` được giao lại nên xong sau `007`. Muốn giữ thứ tự theo từng sinh viên: chia queue theo khóa (consistent hash exchange), mỗi queue một consumer (báo cáo mục 6.3).
+13. Giao diện do Đức sở hữu, deploy độc lập (Vercel) và chỉ nói chuyện với backend qua HTTP – tách repo theo ranh giới sở hữu và deploy. 9 chương trình Go là tiến trình riêng khi chạy (chỉ giao tiếp qua RabbitMQ – điều đề yêu cầu) nhưng dùng chung `internal/event`, `internal/infra/rabbitmq`, `internal/transport/consumer`; tách repo thì phải phát hành các gói đó thành module có phiên bản. Tách repo khi mỗi service do một nhóm riêng phát triển và deploy độc lập, như Backend_NRO.
 
 ---
 
