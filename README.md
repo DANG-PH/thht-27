@@ -10,8 +10,6 @@ Thêm các cơ chế độ tin cậy, mỗi cơ chế có ca kiểm thử chạy
 - **Demo trực tuyến:** <https://thht27.dangpham.id.vn>
 - Báo cáo: [docs/bao-cao.md](docs/bao-cao.md) · Minh chứng (RabbitMQ thật): [docs/evidence/](docs/evidence/) – tóm tắt [summary.txt](docs/evidence/summary.txt)
 - Báo cáo PDF: [docs/bao-cao.pdf](docs/bao-cao.pdf) (xuất lại: `make pdf`) · Collection Postman: [docs/postman/](docs/postman/thht27.postman_collection.json)
-- Phân công: [docs/phan-cong.md](docs/phan-cong.md) · Câu hỏi vấn đáp: [docs/van-dap.md](docs/van-dap.md) · Kịch bản trình diễn: [docs/kich-ban-demo.md](docs/kich-ban-demo.md)
-- Tài liệu học cho từng thành viên: [docs/hoc-tap/](docs/hoc-tap/)
 
 Hai repo:
 
@@ -74,9 +72,9 @@ Repo có ba nhóm thư mục. Chỉ nhóm 1 là code; hai nhóm còn lại đọ
 
 | Nhóm | Thư mục | Là gì | Khi nào đọc |
 |---|---|---|---|
-| **1. Code Go** – giống game-service-go | `go.mod`, `cmd/`, `internal/` | 9 chương trình (`cmd/*`) dùng chung các package trong `internal/` | Đọc chính – thứ tự trong [docs/hoc-tap/dang.md](docs/hoc-tap/dang.md) mục 2 |
+| **1. Code Go** – giống game-service-go | `go.mod`, `cmd/`, `internal/` | 9 chương trình (`cmd/*`) dùng chung các package trong `internal/` | Đọc chính, theo luồng một sự kiện: `internal/event` → `internal/infra/rabbitmq` → `internal/transport/consumer` → `internal/finance` (+ `sqlite`) → `internal/academic` (outbox, relay) → các `cmd/*/main.go` |
 | **2. Chạy và triển khai** | `docker-compose.yml`, `rabbitmq/`, `scripts/`, `deploy/`, `Makefile`, `.github/workflows/` | RabbitMQ, bật/tắt demo trên máy, kiểm thử tích hợp `e2e.sh`, deploy VPS (pm2), CI | Khi chạy demo, chạy kiểm thử, deploy |
-| **3. Không phải code** | `docs/`, `data/` | Báo cáo, minh chứng kiểm thử, ảnh, tài liệu học, Postman; dữ liệu giả lập CSV | Khi viết báo cáo, ôn vấn đáp |
+| **3. Không phải code** | `docs/`, `data/` | Báo cáo, minh chứng kiểm thử, ảnh, Postman; dữ liệu giả lập CSV | Khi đọc báo cáo, kiểm tra minh chứng |
 
 `bin/`, `logs/`, `state/`, `.fe/`, `release.tar.gz` sinh ra khi chạy/build, không có trên git.
 
@@ -111,7 +109,7 @@ scripts/e2e.sh                  Kiểm thử tích hợp T1–T13, ghi minh ch�
 scripts/deploy-remote.sh        Chạy trên VPS khi deploy
 scripts/md2pdf.py               Xuất báo cáo, tài liệu học ra PDF
 deploy/ecosystem.config.js      Cấu hình pm2 trên VPS
-docs/bao-cao.md, evidence/, hoc-tap/, postman/, images/
+docs/bao-cao.md, evidence/, postman/, images/
 ```
 
 ## Cài đặt (máy cá nhân)

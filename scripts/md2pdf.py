@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Xuất Markdown của dự án ra PDF (A4) – dùng cho báo cáo và tài liệu học.
+"""Xuất Markdown của dự án ra PDF (A4) – dùng cho báo cáo.
 
-    python3 scripts/md2pdf.py docs/bao-cao.md docs/hoc-tap/dang.md ...
-    make pdf                                   # báo cáo + 3 tài liệu học
+    python3 scripts/md2pdf.py docs/bao-cao.md
+    make pdf                                   # báo cáo
 
 Mỗi file x.md → x.pdf cùng thư mục. Hỗ trợ: bảng, khối code, sơ đồ ```mermaid (vẽ bằng mermaid.js),
 ảnh tương đối (docs/images/...). Liên kết tương đối tới file khác trong repo được đổi thành liên kết
@@ -25,12 +25,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 GITHUB = "https://github.com/DANG-PH/thht-27/blob/main/"
 MERMAID = "https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"
 
-# Tài liệu học có trang bìa nhỏ ở đầu.
-COVERS = {
-    "docs/hoc-tap/dang.md": "Đăng – Backend Go, độ tin cậy, triển khai",
-    "docs/hoc-tap/duc.md": "Đức – Giao diện, Vercel, trình diễn",
-    "docs/hoc-tap/hung.md": "Hùng – Lý thuyết, kiểm thử, minh chứng",
-}
+# File có trang bìa nhỏ ở đầu: {đường dẫn: tiêu đề}. (Tài liệu học của nhóm dùng tính năng này, ở repo nội bộ.)
+COVERS: dict[str, str] = {}
 
 CSS = """
 @page { size: A4; margin: 16mm 15mm 18mm; }
@@ -147,6 +143,6 @@ def build(md_path: pathlib.Path) -> pathlib.Path:
 
 
 if __name__ == "__main__":
-    files = sys.argv[1:] or ["docs/bao-cao.md", *COVERS]
+    files = sys.argv[1:] or ["docs/bao-cao.md"]
     for f in files:
         print("đã tạo", build(ROOT / f).relative_to(ROOT))

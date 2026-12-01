@@ -573,7 +573,7 @@ T9: 12 sự kiện × 500 ms, 1 worker mất 6,4 s, 3 worker mất 2,3 s – nha
 | Đức | Trang web Next.js (repo `thht-27-fe`); deploy giao diện lên Vercel; kịch bản trình diễn | Trang web, mục 3.11, ảnh minh họa |
 | Hùng | Chạy và giải thích T1–T13; minh chứng `docs/evidence`; Postman; trang quản trị RabbitMQ; phần lý thuyết | Mục 2 và 5 của báo cáo, bộ minh chứng |
 
-Mỗi thành viên có tài liệu học riêng trong `docs/hoc-tap/` để hiểu toàn bộ luồng, không chỉ phần mình làm.
+Mỗi thành viên có tài liệu học riêng để hiểu toàn bộ luồng, không chỉ phần mình làm.
 
 ---
 

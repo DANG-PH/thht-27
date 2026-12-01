@@ -63,5 +63,5 @@ deploy: release ## Deploy thủ công lên VPS: make deploy VPS=root@<ip>
 	$(SCP) release.tar.gz $(VPS):$(APP_PATH)/.deploy-tmp/release.tar.gz
 	$(SSH) $(VPS) 'set -e; cd $(APP_PATH); git fetch -q origin main; git reset -q --hard origin/main; bash scripts/deploy-remote.sh .deploy-tmp/release.tar.gz'
 
-pdf: ## Xuất báo cáo và tài liệu học ra PDF (cần python3-markdown, Chrome)
+pdf: ## Xuất báo cáo ra PDF (cần python3-markdown, Chrome)
 	python3 scripts/md2pdf.py
