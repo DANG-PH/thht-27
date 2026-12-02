@@ -414,7 +414,7 @@ flowchart LR
 | Server-Sent Events | Dữ liệu một chiều; trình duyệt tự kết nối lại |
 | Dashboard có CORS, nginx chuyển `/api/*` thẳng tới Dashboard | Bản web deploy trên Vercel dùng chung API qua domain |
 
-Trang web xếp theo đúng chiều dữ liệu đi, từ trên xuống: hai tab kịch bản; Academic (nơi bấm Đăng ký / Hủy, gửi hàng loạt, gửi thông điệp lỗi) đặt cạnh **sơ đồ luồng** – mỗi bản ghi nhật ký mới tạo một chấm chạy đúng đường thông điệp, màu theo loại (đăng ký xanh dương, hủy tím, giao lại vàng, từ chối đỏ), mỗi queue hiện binding và số Ready / Unacked / Consumer đọc từ broker; dải 7 chỉ số (đã gửi, đã xử lý, Ready, Unacked, giao lại, trùng bị chặn, outbox chờ gửi); mục "Cần quan sát" và "Thử tình huống lỗi" (cách tái hiện từng sự cố); "Phía nhận" – mỗi ứng dụng dựng lại dữ liệu từ nhật ký của chính nó; cuối cùng là phụ lục bằng chứng (đối chiếu theo quy tắc `verify`, topology, nhật ký). Màu chỉ dùng để mang nghĩa trạng thái; có dark mode, chế độ trình chiếu (chữ to cho máy chiếu) và bản điện thoại.
+Trang web hướng tới người **lần đầu xem**: đầu trang có một câu giải thích trang mô phỏng gì và hướng dẫn 3 bước (chọn cách gửi → bấm gửi ở khung Academic → xem kết quả). Nội dung xếp theo đúng chiều dữ liệu đi, từ trên xuống: hai tab kịch bản; Academic (nơi bấm Đăng ký / Hủy, gửi nhiều lượt, gửi thông điệp lỗi) đặt cạnh **sơ đồ luồng** – mỗi bản ghi nhật ký mới tạo một hình chạy đúng đường thông điệp, mỗi hàng đợi hiện đăng ký (binding) và số thông điệp chờ / đang xử lý / số bên nhận kết nối đọc từ broker; khung **"Vừa xảy ra"** kể lại lần gửi gần nhất bằng câu, từng bước (Academic lưu → RabbitMQ xác nhận → ai nhận, ai không nhận và vì sao, có giao lại hay chặn trùng không), mọi câu đều suy ra từ nhật ký thật; dải 7 chỉ số; mục "Cần quan sát" và "Thử tình huống lỗi"; "Phía nhận" – mỗi ứng dụng dựng lại dữ liệu từ nhật ký của chính nó; cuối cùng là phụ lục bằng chứng (đối chiếu theo quy tắc `verify`, topology, nhật ký). Giao diện **cố định đen trắng**: trạng thái thể hiện bằng hình và chữ thay cho màu (● đăng ký, ○ hủy, ■ được giao lại, ✕ bị từ chối; ô đặc = chờ, ô viền = đang xử lý), nên vẫn đọc được khi in đen trắng hay chiếu máy chiếu kém; có chế độ trình chiếu (chữ to) và bản điện thoại.
 
 ---
 
@@ -475,19 +475,19 @@ Chạy bằng `scripts/e2e.sh` với **RabbitMQ 4.1.8 thật trên VPS**, ngày 
 
 ### 5.3. Ảnh trang web khi chạy thật
 
-**Kịch bản (i)** – gửi 12 lượt rồi kill W1 khi đang xử lý: `finance.work` còn 2 consumer trong lúc pm2 khởi động lại W1; hóa đơn 011 được W2 lập sau khi giao lại; phụ lục đối chiếu: 12/12 sự kiện xử lý đúng một lần, ô 011 bị gạch ở W1 và hiện `↻ 011` ở W2:
+**Kịch bản (i)** – gửi 12 lượt rồi tắt đột ngột W1 (`SIGKILL`) khi đang xử lý: khung "Vừa xảy ra" ghi W1 làm 3, W2 làm 4, W3 làm 5 và thông điệp #012 **được giao lại** cho W3 vì W1 dừng khi chưa ack; kết quả: mỗi sự kiện đúng một worker xử lý, không mất, không trùng; chỉ số "được giao lại" = 1:
 
 ![Kịch bản (i)](images/web-tong-quan.png)
 
-**Kịch bản (ii)** – binding của từng queue hiện ngay trên sơ đồ; Finance, Notification, Analytics mỗi bên 14 bản sao, Game chỉ 12 vì binding `student.enrolled` không khớp 2 sự kiện hủy:
+**Kịch bản (ii)** – gửi 6 lượt rồi hủy một lượt: mỗi hàng đợi hiện binding của nó; khung "Vừa xảy ra" ghi sự kiện hủy tới Finance, Notification, Analytics nhưng Game **không nhận** vì chỉ đăng ký `student.enrolled`; tổng 27 bản sao (3 hệ thống × 7 sự kiện + Game 6):
 
 ![Kịch bản (ii)](images/web-pubsub.png)
 
-**Notification tạm tắt** – `notification.events` giữ 4 thông điệp (Ready 4), chỉ số subscriber 3/4, khung Notification báo đang tắt; ba ứng dụng còn lại vẫn nhận bình thường:
+**Notification tạm tắt** – gửi 4 lượt khi Notification đang tắt: khung "Vừa xảy ra" ghi 4 bản sao nằm chờ trong `notification.events` (bật lại sẽ nhận đủ), ba hệ thống còn lại đã xử lý 4/4; chỉ số "bên nhận đang bật" = 3/4:
 
 ![Notification tắt](images/web-notification-tat.png)
 
-**RabbitMQ ngừng hẳn** – trang báo không đọc được broker nhưng Academic vẫn nhận đăng ký: ô Academic báo "outbox: 4 chờ gửi bù", chỉ số outbox chờ gửi = 4; broker chạy lại thì relay gửi bù và số này về 0:
+**RabbitMQ ngừng hẳn** – trang báo không đọc được broker nhưng Academic vẫn nhận đăng ký: khung "Vừa xảy ra" ghi thông điệp nằm chờ trong outbox, đăng ký không mất; chỉ số "chờ gửi bù (outbox)" = 4; broker chạy lại thì Academic gửi bù và số này về 0:
 
 ![Outbox](images/web-outbox.png)
 
