@@ -348,9 +348,9 @@ sequenceDiagram
 
 | Tình huống | Cơ chế | Kết quả | Ca |
 |---|---|---|---|
-| Worker chết khi đang xử lý (trước khi ghi) | Ack thủ công + redelivery | Giao lại cho worker khác, không mất, không trùng | T2 |
+| Worker chết khi đang xử lý (trước khi ghi) | Ack thủ công + redelivery | Giao lại cho worker khác; mỗi sự kiện vẫn có đúng một hóa đơn | T2 |
 | Worker chết **sau** khi ghi, trước khi ack | Idempotent Receiver: `processed_events` + hóa đơn trong một transaction | Lần giao lại bị nhận ra, không lập trùng | T11 |
-| Thông điệp sai hợp đồng | `nack(requeue=false)` → dead-letter | Nằm trong `academic.dead-letter`, không thử lại vô ích | T3 |
+| Thông điệp sai hợp đồng | `nack(requeue=false)` → dead-letter | Chuyển vào `academic.dead-letter` chờ kiểm tra, không giao lại | T3 |
 | Lỗi nghiệp vụ tạm thời | Lần đầu `nack(requeue=true)`; lỗi lặp lại ở lần giao lại → dead-letter | Thử lại một lần, không treo queue | – |
 | Subscriber tạm ngừng | Queue durable của nó vẫn nhận bản sao | Bật lại nhận đủ | T5 |
 | Chưa có worker khi gửi | Queue được khai báo trước khi gửi | Thông điệp chờ trong queue | T7 |
@@ -414,7 +414,7 @@ flowchart LR
 | Server-Sent Events | Dữ liệu một chiều; trình duyệt tự kết nối lại |
 | Dashboard có CORS, nginx chuyển `/api/*` thẳng tới Dashboard | Bản web deploy trên Vercel dùng chung API qua domain |
 
-Trang web hướng tới người **lần đầu xem**: đầu trang có một câu giải thích trang mô phỏng gì và hướng dẫn 3 bước (chọn cách gửi → bấm gửi ở khung Academic → xem kết quả). Nội dung xếp theo đúng chiều dữ liệu đi, từ trên xuống: hai tab kịch bản; Academic (nơi bấm Đăng ký / Hủy, gửi nhiều lượt, gửi thông điệp lỗi) đặt cạnh **sơ đồ luồng** – mỗi bản ghi nhật ký mới tạo một hình chạy đúng đường thông điệp, mỗi hàng đợi hiện đăng ký (binding) và số thông điệp chờ / đang xử lý / số bên nhận kết nối đọc từ broker; khung **"Vừa xảy ra"** kể lại lần gửi gần nhất bằng câu, từng bước (Academic lưu → RabbitMQ xác nhận → ai nhận, ai không nhận và vì sao, có giao lại hay chặn trùng không), mọi câu đều suy ra từ nhật ký thật; dải 7 chỉ số; mục "Cần quan sát" và "Thử tình huống lỗi"; "Phía nhận" – mỗi ứng dụng dựng lại dữ liệu từ nhật ký của chính nó; cuối cùng là phụ lục bằng chứng (đối chiếu theo quy tắc `verify`, topology, nhật ký). Giao diện **cố định đen trắng**: trạng thái thể hiện bằng hình và chữ thay cho màu (● đăng ký, ○ hủy, ■ được giao lại, ✕ bị từ chối; ô đặc = chờ, ô viền = đang xử lý), nên vẫn đọc được khi in đen trắng hay chiếu máy chiếu kém; có chế độ trình chiếu (chữ to) và bản điện thoại.
+Trang web dành cho cả người **lần đầu xem**: đầu trang có một câu giải thích trang mô phỏng gì và hướng dẫn 3 bước (chọn cách gửi → bấm gửi ở khung Academic → xem kết quả). Nội dung xếp theo đúng chiều dữ liệu đi, từ trên xuống: hai tab kịch bản (Message Queue, Publish/Subscribe); Academic (nơi bấm Đăng ký / Hủy, gửi nhiều lượt, gửi thông điệp lỗi) đặt cạnh **sơ đồ luồng** – mỗi bản ghi nhật ký mới tạo một hình chạy đúng đường thông điệp, mỗi hàng đợi hiện đăng ký (binding) và số thông điệp chờ / đang xử lý / số bên nhận kết nối đọc từ broker; khung **"Vừa xảy ra"** liệt kê các bước của lần gửi gần nhất (Academic lưu → RabbitMQ xác nhận → hệ thống nào nhận, hệ thống nào không nhận và vì sao, có giao lại hay chặn trùng không), nội dung suy ra từ nhật ký; dải 7 chỉ số; mục "Cần quan sát" và "Thử tình huống lỗi"; "Phía nhận" – mỗi ứng dụng dựng lại dữ liệu từ nhật ký của chính nó; cuối cùng là phụ lục bằng chứng (đối chiếu theo quy tắc `verify`, topology, nhật ký). Giao diện **cố định đen trắng**: trạng thái thể hiện bằng hình và chữ thay cho màu (● đăng ký, ○ hủy, ■ được giao lại, ✕ bị từ chối; ô đặc = chờ, ô viền = đang xử lý), nên vẫn đọc được khi in đen trắng hay chiếu máy chiếu kém; có chế độ trình chiếu (chữ to) và bản điện thoại.
 
 ---
 
@@ -475,19 +475,19 @@ Chạy bằng `scripts/e2e.sh` với **RabbitMQ 4.1.8 thật trên VPS**, ngày 
 
 ### 5.3. Ảnh trang web khi chạy thật
 
-**Kịch bản (i)** – gửi 12 lượt rồi tắt đột ngột W1 (`SIGKILL`) khi đang xử lý: khung "Vừa xảy ra" ghi W1 làm 3, W2 làm 4, W3 làm 5 và thông điệp #012 **được giao lại** cho W3 vì W1 dừng khi chưa ack; kết quả: mỗi sự kiện đúng một worker xử lý, không mất, không trùng; chỉ số "được giao lại" = 1:
+**Kịch bản (i)** – gửi 12 lượt rồi tắt đột ngột W1 (`SIGKILL`) khi đang xử lý. Khung "Vừa xảy ra" ghi W1 xử lý 3, W2 xử lý 5, W3 xử lý 4; thông điệp #010 được giao lại cho W2 vì W1 dừng khi chưa ack; kết quả 12/12 sự kiện đã xử lý, không sự kiện nào bị xử lý hai lần. Chỉ số "được giao lại" = 1:
 
 ![Kịch bản (i)](images/web-tong-quan.png)
 
-**Kịch bản (ii)** – gửi 6 lượt rồi hủy một lượt: mỗi hàng đợi hiện binding của nó; khung "Vừa xảy ra" ghi sự kiện hủy tới Finance, Notification, Analytics nhưng Game **không nhận** vì chỉ đăng ký `student.enrolled`; tổng 27 bản sao (3 hệ thống × 7 sự kiện + Game 6):
+**Kịch bản (ii)** – gửi 6 lượt rồi hủy một lượt. Mỗi hàng đợi hiện binding của nó; khung "Vừa xảy ra" ghi sự kiện hủy tới Finance, Notification, Analytics, còn Game không nhận vì chỉ đăng ký `student.enrolled`. Tổng 27 bản sao (3 hệ thống × 7 sự kiện + Game 6):
 
 ![Kịch bản (ii)](images/web-pubsub.png)
 
-**Notification tạm tắt** – gửi 4 lượt khi Notification đang tắt: khung "Vừa xảy ra" ghi 4 bản sao nằm chờ trong `notification.events` (bật lại sẽ nhận đủ), ba hệ thống còn lại đã xử lý 4/4; chỉ số "bên nhận đang bật" = 3/4:
+**Notification tạm tắt** – gửi 4 lượt khi Notification đang tắt. Khung "Vừa xảy ra" ghi 4 bản sao đang chờ trong `notification.events`, ba hệ thống còn lại đã xử lý 4/4; chỉ số "bên nhận đang bật" = 3/4:
 
 ![Notification tắt](images/web-notification-tat.png)
 
-**RabbitMQ ngừng hẳn** – trang báo không đọc được broker nhưng Academic vẫn nhận đăng ký: khung "Vừa xảy ra" ghi thông điệp nằm chờ trong outbox, đăng ký không mất; chỉ số "chờ gửi bù (outbox)" = 4; broker chạy lại thì Academic gửi bù và số này về 0:
+**RabbitMQ ngừng hẳn** – trang báo không đọc được RabbitMQ nhưng Academic vẫn nhận đăng ký. Khung "Vừa xảy ra" ghi thông điệp còn trong outbox và sẽ được gửi khi RabbitMQ chạy lại; chỉ số "chờ gửi bù (outbox)" = 4. Khi RabbitMQ chạy lại, Academic gửi bù và số này về 0:
 
 ![Outbox](images/web-outbox.png)
 
@@ -495,7 +495,7 @@ Chạy bằng `scripts/e2e.sh` với **RabbitMQ 4.1.8 thật trên VPS**, ngày 
 
 ## 6. Nhận xét và thảo luận
 
-### 6.1. Cùng một broker, khác nhau ở topology
+### 6.1. So sánh hai kịch bản trên cùng một RabbitMQ
 
 Message Queue và Pub/Sub trong RabbitMQ không phải hai sản phẩm khác nhau: điều quyết định là **thông điệp được chép vào bao nhiêu queue**. Một queue nhiều consumer → chia tải; nhiều queue bind vào cùng exchange → phát bản sao. Mã consumer của hai kịch bản dùng chung `internal/transport/consumer`, chỉ khác tham số.
 
