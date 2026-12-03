@@ -24,6 +24,7 @@ func NewHandler(sender *Sender, store Store) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/enroll", func(w http.ResponseWriter, r *http.Request) {
 		var req Request
+		// LimitReader: đọc tối đa 4 KB, body lớn hơn coi như sai (yêu cầu hợp lệ chỉ vài chục byte).
 		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "body JSON không hợp lệ: " + err.Error()})
 			return
@@ -31,6 +32,7 @@ func NewHandler(sender *Sender, store Store) http.Handler {
 		res, err := sender.Send(r.Context(), req)
 		switch {
 		case errors.Is(err, ErrInvalidRequest):
+			// Lỗi do người gọi (mode lạ, quá nhiều sự kiện...) → 400, gửi lại y nguyên cũng vẫn lỗi.
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		case err != nil:
 			// Chỉ còn lỗi CSDL của chính Academic. Broker ngừng KHÔNG làm yêu cầu lỗi: sự kiện nằm
@@ -44,6 +46,8 @@ func NewHandler(sender *Sender, store Store) http.Handler {
 	mux.HandleFunc("GET /api/catalog", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, sender.Catalog())
 	})
+	// Dashboard hỏi mỗi giây để trang web hiện "outbox: N chờ gửi bù" – thấy được outbox giữ sự kiện
+	// khi broker ngừng.
 	mux.HandleFunc("GET /api/outbox", func(w http.ResponseWriter, r *http.Request) {
 		n, err := store.CountPending(r.Context())
 		if err != nil {
@@ -63,8 +67,9 @@ func Serve(ctx context.Context, addr string, h http.Handler) error {
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           h,
-		ReadHeaderTimeout: 5 * time.Second,
-		BaseContext:       func(net.Listener) context.Context { return ctx },
+		ReadHeaderTimeout: 5 * time.Second, // client gửi header quá chậm thì cắt, không giữ kết nối mãi
+		// Mọi request kế thừa ctx: khi tắt chương trình, request đang chạy nhận được tín hiệu hủy.
+		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
 	go func() {
 		<-ctx.Done()
@@ -79,6 +84,7 @@ func Serve(ctx context.Context, addr string, h http.Handler) error {
 	return nil
 }
 
+// writeJSON trả v dưới dạng JSON kèm mã HTTP status.
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)

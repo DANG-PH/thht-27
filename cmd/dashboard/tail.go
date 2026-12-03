@@ -15,12 +15,20 @@ import (
 )
 
 // tailer đọc phần mới được ghi thêm vào các file logs/*.jsonl (giống lệnh `tail -f`).
+//
+// VÌ SAO ĐỌC FILE MÀ KHÔNG ĐỂ CÁC SERVICE GỬI THẲNG CHO DASHBOARD:
+//   - Các service không biết dashboard tồn tại; tắt dashboard không ảnh hưởng luồng tích hợp.
+//   - Web và cmd/verify đọc CÙNG một nguồn, nên thứ thấy trên web và kết luận của verify luôn khớp.
+//
+// CÁCH ĐỌC: mỗi 300 ms xem kích thước từng file; lớn hơn chỗ đã đọc thì đọc phần thêm vào.
+// Dòng cuối chưa có ký tự xuống dòng (service đang ghi dở) được giữ lại, lần sau ghép tiếp.
 type tailer struct {
 	dir     string
 	offsets map[string]int64  // đã đọc tới byte thứ mấy của từng file
 	partial map[string][]byte // dòng đang ghi dở (chưa có ký tự xuống dòng)
 }
 
+// newTailer: chưa đọc gì, lần poll đầu tiên đọc mọi file từ đầu (lịch sử).
 func newTailer(dir string) *tailer {
 	return &tailer{dir: dir, offsets: map[string]int64{}, partial: map[string][]byte{}}
 }
@@ -62,6 +70,11 @@ func (t *tailer) poll() (recs []evidence.Record, reset bool, err error) {
 	return recs, reset, err
 }
 
+// readNew đọc phần mới của một file (từ offset đã nhớ tới size) và trả về các dòng ĐÃ GHI TRỌN.
+//
+// Ghép phần dở lần trước (partial) với phần mới, cắt ở ký tự xuống dòng cuối cùng:
+// trước đó là các dòng trọn vẹn để parse; sau đó là dòng đang ghi dở, giữ lại cho lần sau.
+// Nhờ vậy không bao giờ parse một dòng JSON bị cắt đôi.
 func (t *tailer) readNew(path string, size int64) ([]evidence.Record, error) {
 	off := t.offsets[path]
 	if size <= off {
@@ -101,6 +114,8 @@ func (t *tailer) readNew(path string, size int64) ([]evidence.Record, error) {
 	return out, nil
 }
 
+// runTailer chạy suốt đời tiến trình: cứ 300 ms đọc bản ghi mới và đẩy vào hub (hub phát tới các trình duyệt).
+// Thư mục logs/ bị xóa (reset demo) → báo hub xóa lịch sử để trình duyệt cũng xóa dữ liệu cũ.
 func runTailer(ctx context.Context, dir string, h *hub) {
 	t := newTailer(dir)
 	tick := time.NewTicker(300 * time.Millisecond)

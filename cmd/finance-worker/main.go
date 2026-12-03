@@ -56,7 +56,11 @@ func main() {
 		log.Printf("CẢNH BÁO: đã tắt chống xử lý trùng (-idempotent=false)")
 	}
 
+	// handled: số thông điệp worker này đã nhận (kể cả lần giao lại), dùng để chọn lúc giả lập sự cố.
+	// Không cần khóa: consumer.Run gọi hàm nghiệp vụ lần lượt từng thông điệp.
 	handled := 0
+	// Không có BindingKey → kịch bản (i): đọc thẳng queue finance.work, không bind vào exchange nào.
+	// Prefetch 1: worker đang bận thì RabbitMQ giao thông điệp kế tiếp cho worker khác đang rảnh.
 	err = consumer.Run(ctx, consumer.Options{
 		URL:      cfg.AMQPURL,
 		LogDir:   cfg.LogDir,
@@ -66,6 +70,9 @@ func main() {
 		Prefetch: 1,
 	}, func(ev event.Event) error {
 		handled++
+
+		// SỰ CỐ ① (-crash-on, T2): chết TRƯỚC khi lập hóa đơn. Kết nối TCP đóng → RabbitMQ thấy thông điệp
+		// chưa được ack → giao lại cho worker khác (cờ redelivered). Không mất, không trùng.
 		if *crashOn > 0 && handled == *crashOn {
 			time.Sleep(*delay / 2) // đang xử lý dở: trên trang quản trị thấy thông điệp ở trạng thái Unacked
 			log.Printf("SỰ CỐ GIẢ LẬP: tiến trình chết khi đang xử lý %s, CHƯA lập hóa đơn, chưa ack", ev.EventID)
@@ -84,6 +91,9 @@ func main() {
 		log.Printf("  lập hóa đơn %s: SV %s – %s, %d TC = %d đ (ghi vào %s)",
 			inv.No, inv.StudentID, inv.CourseID, inv.Credits, inv.Amount, cfg.FinanceDB)
 
+		// SỰ CỐ ② (-crash-after, T11a/T11b): chết SAU khi hóa đơn đã ghi vào CSDL nhưng TRƯỚC khi ack.
+		// RabbitMQ vẫn giao lại (nó không biết hóa đơn đã có). Bật idempotent → worker sau nhận ra
+		// event_id đã xử lý (duplicate); tắt → lập hóa đơn lần hai.
 		if *crashAfter > 0 && handled == *crashAfter {
 			log.Printf("SỰ CỐ GIẢ LẬP: tiến trình chết SAU khi lập hóa đơn %s, TRƯỚC khi ack", inv.No)
 			os.Exit(1)

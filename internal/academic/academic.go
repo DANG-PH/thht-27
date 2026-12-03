@@ -74,6 +74,8 @@ type Catalog struct {
 	Courses        []Course  `json:"courses"`
 }
 
+// buildCatalog rút danh sách sinh viên và học phần (không trùng, giữ thứ tự xuất hiện) từ dữ liệu giả lập.
+// Trang "Thử demo" dùng nó để hiện ô chọn sinh viên, học phần; trang "Ứng dụng nhận" dùng để hiện tên và học phí.
 func buildCatalog(rows []Enrollment) Catalog {
 	c := Catalog{PricePerCredit: tuition.PerCredit, Students: []Student{}, Courses: []Course{}}
 	seenS, seenC := map[string]bool{}, map[string]bool{}
@@ -106,18 +108,19 @@ type Notifier interface{ Notify() }
 // Sender ghi lượt đăng ký và sự kiện vào CSDL Academic (Transactional Outbox – xem outbox.go).
 // Sender KHÔNG nói chuyện với RabbitMQ: broker ngừng thì Academic vẫn nhận đăng ký bình thường.
 type Sender struct {
-	mu    sync.Mutex // một yêu cầu một lúc: giữ thứ tự sự kiện và con trỏ dữ liệu "next"
-	store Store
-	relay Notifier
-	evlog *evidence.Log
-	rows  []Enrollment
-	next  int // dòng dữ liệu tiếp theo: mỗi lần gửi lấy các sinh viên kế tiếp
+	mu    sync.Mutex    // một yêu cầu một lúc: giữ thứ tự sự kiện và con trỏ dữ liệu "next"
+	store Store         // CSDL Academic (registrations + outbox), xem sqlite/store.go
+	relay Notifier      // gọi Notify() sau khi ghi để Relay gửi ngay, không phải chờ lượt quét kế tiếp
+	evlog *evidence.Log // nhật ký bằng chứng: ghi dòng "queued" cho từng sự kiện
+	rows  []Enrollment  // dữ liệu giả lập đọc từ data/enrollments.csv
+	next  int           // dòng dữ liệu tiếp theo: mỗi lần gửi lấy các sinh viên kế tiếp
 
 	catalog  Catalog
-	students map[string]Student
+	students map[string]Student // tra nhanh theo mã khi người dùng chọn một lượt trên trang web
 	courses  map[string]Course
 }
 
+// NewSender tạo Sender từ dữ liệu giả lập và dựng sẵn danh mục để tra cứu.
 func NewSender(store Store, relay Notifier, evlog *evidence.Log, rows []Enrollment) (*Sender, error) {
 	if len(rows) == 0 {
 		return nil, errors.New("không có dữ liệu giả lập")
@@ -136,8 +139,25 @@ func NewSender(store Store, relay Notifier, evlog *evidence.Log, rows []Enrollme
 // Catalog trả về danh mục sinh viên và học phần (chỉ đọc).
 func (s *Sender) Catalog() Catalog { return s.catalog }
 
-// Send phát req.N sự kiện (student.enrolled hoặc student.dropped) theo kịch bản req.Mode.
-// Nếu lỗi giữa chừng, Result vẫn chứa các sự kiện đã gửi thành công trước đó.
+// Send nhận một yêu cầu gửi (student.enrolled hoặc student.dropped) và GHI các sự kiện vào outbox.
+// Send không gọi RabbitMQ – việc gửi lên broker là của Relay (relay.go).
+//
+// LUỒNG MỘT LẦN GỬI:
+//
+//	trang web / dòng lệnh ──Send──► CSDL Academic: registrations + outbox (cùng 1 transaction)
+//	                                      │ Notify()
+//	                                      ▼
+//	                                    Relay ──publish, chờ broker xác nhận──► RabbitMQ
+//
+// CÁC BƯỚC:
+//  1. Kiểm tra mode/type và chọn nơi gửi: kịch bản (i) → queue finance.work;
+//     kịch bản (ii) → exchange academic.events, routing key là tên sự kiện.
+//  2. Chọn các lượt đăng ký: đúng một lượt người dùng chọn, hoặc N dòng kế tiếp trong dữ liệu giả lập.
+//  3. Tạo event cho từng lượt (event_id duy nhất: ev-<run>-<stt>); thêm 1 thông điệp hỏng nếu được yêu cầu.
+//  4. Ghi lượt đăng ký + outbox trong cùng transaction, ghi nhật ký "queued", đánh thức Relay.
+//
+// Vì chỉ ghi CSDL nên Send vẫn thành công khi broker đang ngừng: sự kiện nằm chờ trong outbox,
+// broker chạy lại thì Relay gửi bù (T13). Lỗi giữa chừng → Result vẫn chứa các sự kiện đã ghi trước đó.
 func (s *Sender) Send(ctx context.Context, req Request) (Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -221,13 +241,16 @@ func (s *Sender) Send(ctx context.Context, req Request) (Result, error) {
 		log.Printf("  %s: thông điệp SAI hợp đồng – để kiểm thử tình huống lỗi", id)
 	}
 
-	// Ghi theo từng nhóm: mặc định cả lần gửi trong MỘT transaction; có Interval thì từng sự kiện một.
+	// Ghi theo từng nhóm: mặc định cả lần gửi trong MỘT transaction; có Interval thì từng sự kiện một
+	// (dòng lệnh gửi chậm để quan sát trên trang web).
 	step := len(msgs)
 	if req.Interval > 0 {
 		step = 1
 	}
 	for start := 0; start < len(msgs); start += step {
 		end := min(start+step, len(msgs))
+		// Lấy các lượt đăng ký ứng với nhóm thông điệp này. Thông điệp hỏng không có lượt đăng ký
+		// (nó không phải một lượt đăng ký thật) nên chỉ nằm trong outbox.
 		var part []Registration
 		for _, r := range regs {
 			for _, m := range msgs[start:end] {
@@ -245,7 +268,7 @@ func (s *Sender) Send(ctx context.Context, req Request) (Result, error) {
 				Status: evidence.Queued, EventID: m.EventID, EventType: m.EventType, StudentID: m.StudentID,
 				CourseID: m.CourseID, Note: m.Note})
 		}
-		s.relay.Notify()
+		s.relay.Notify() // đã commit → báo Relay có việc
 		if req.Interval > 0 && end < len(msgs) {
 			select {
 			case <-ctx.Done():

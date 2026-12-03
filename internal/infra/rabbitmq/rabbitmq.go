@@ -3,6 +3,20 @@
 //
 // Mọi khai báo queue/exchange đi qua package này để tham số luôn GIỐNG HỆT nhau ở mọi service.
 // Nghiệp vụ (Academic, Finance...) không import thư viện amqp trực tiếp.
+//
+// TOPOLOGY CỦA DỰ ÁN (ai khai báo cũng ra cùng một kết quả):
+//
+//	(i)  Academic ──(default exchange, key "finance.work")──► queue finance.work ──► W1 | W2 | W3 (mỗi tin một worker)
+//
+//	(ii) Academic ──► exchange academic.events (topic) ──┬─ "student.*"        ──► finance.events      ──► Finance
+//	                    key = loại sự kiện               ├─ "student.*"        ──► notification.events ──► Notification
+//	                    (student.enrolled | dropped)     ├─ "#"                ──► analytics.events    ──► Analytics
+//	                                                     └─ "student.enrolled" ──► game.events         ──► Game
+//
+//	Mọi queue nghiệp vụ: x-dead-letter-exchange = academic.dlx (fanout) ──► queue academic.dead-letter
+//
+// SO VỚI game-service-go (internal/infra/bus): bên đó Redis/NATS Pub/Sub không lưu tin, subscriber tắt là mất;
+// ở đây mỗi subscriber có queue RIÊNG, durable, nên tắt rồi bật lại vẫn nhận đủ (T5).
 package rabbitmq
 
 import (
@@ -33,6 +47,11 @@ const (
 )
 
 // Dial kết nối có thử lại, vì container RabbitMQ cần vài giây sau khi khởi động mới nhận kết nối.
+//
+// Thử tối đa 15 lần, mỗi lần cách 2 giây (khoảng 30 giây). Dùng cho LẦN KẾT NỐI ĐẦU của consumer:
+// pm2 / start-all.sh bật mọi tiến trình cùng lúc với container, không có Dial này thì worker chết ngay
+// vì broker chưa sẵn sàng. Các lần kết nối lại sau đó do vòng lặp consumer.Run lo (có backoff riêng).
+// Hủy ctx (Ctrl+C) thì dừng chờ ngay.
 func Dial(ctx context.Context, url string) (*amqp.Connection, error) {
 	const maxAttempts = 15
 	var lastErr error
@@ -161,9 +180,18 @@ func matchWords(p, k []string) bool {
 
 // Publisher gửi thông điệp, chờ broker xác nhận (publisher confirm) và TỰ KẾT NỐI LẠI
 // khi kết nối tới RabbitMQ bị đứt (ví dụ broker khởi động lại).
+//
+// KẾT NỐI LƯỜI: NewPublisher chưa nối gì; lần Do / Publish đầu tiên mới Dial (channelLocked).
+// Nhờ vậy Academic khởi động được cả khi RabbitMQ chưa chạy – đăng ký vẫn vào outbox, relay gửi sau.
 type Publisher struct {
-	url  string
-	mu   sync.Mutex
+	url string
+
+	// mu: bảo vệ conn/ch. Relay gửi tuần tự nên thường chỉ một goroutine dùng, nhưng giữ khóa để
+	// "kiểm tra channel còn sống → mở lại nếu đã đóng" không bị hai goroutine làm cùng lúc.
+	mu sync.Mutex
+
+	// conn, ch: một connection, một channel dùng cho mọi lần gửi. Channel ở chế độ confirm
+	// (ch.Confirm) nên mỗi thông điệp đều được broker báo đã nhận.
 	conn *amqp.Connection
 	ch   *amqp.Channel
 }

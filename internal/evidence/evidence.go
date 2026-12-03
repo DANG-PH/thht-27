@@ -15,6 +15,17 @@ import (
 	"time"
 )
 
+// Status: trạng thái của một sự kiện tại một tiến trình, ghi thành từng dòng theo thời gian.
+//
+// HÀNH TRÌNH CỦA MỘT SỰ KIỆN TRONG NHẬT KÝ (đọc từ trên xuống):
+//
+//	academic       queued      – Academic đã ghi outbox (chưa đụng RabbitMQ)
+//	academic       published   – relay gửi xong, broker đã xác nhận
+//	finance-worker received    – một worker nhận
+//	finance-worker processed   – xử lý xong và ack   (hoặc duplicate / rejected / requeued / dead-lettered)
+//
+// Chỉ cần đếm các dòng này là biết: gửi bao nhiêu, ai nhận, có giao lại không, có xử lý trùng không.
+// Web (hình chạy, khung "Vừa xảy ra", con số) và cmd/verify (ĐẠT / KHÔNG ĐẠT) đều tính từ đây.
 type Status string
 
 const (
@@ -36,6 +47,12 @@ const (
 	NoteMalformed = "malformed" // Academic đánh dấu thông điệp cố ý gửi sai hợp đồng
 )
 
+// Record: một dòng nhật ký (một dòng JSON trong file .jsonl).
+//
+// VÌ SAO JSON LINES, MỖI TIẾN TRÌNH MỘT FILE:
+//   - Ghi nối tiếp một dòng là xong, không cần CSDL hay khóa giữa các tiến trình.
+//   - Đọc lại chỉ cần ghép các file rồi sắp theo thời gian (ReadAll).
+//   - Dashboard đọc phần mới thêm vào cuối file (tail) để đẩy lên web tức thì.
 type Record struct {
 	Time        time.Time `json:"ts"`
 	Service     string    `json:"service"`  // ứng dụng: academic, finance-worker, finance, ...
@@ -56,9 +73,13 @@ type Record struct {
 	NewQueue bool   `json:"new_queue,omitempty"`
 }
 
+// Log: file nhật ký của một tiến trình.
 type Log struct {
+	// mu: một tiến trình có thể ghi từ nhiều goroutine (vd relay và HTTP handler của Academic);
+	// khóa để hai dòng không bị trộn vào nhau.
 	mu sync.Mutex
-	f  *os.File
+	// f: mở ở chế độ O_APPEND, ghi thẳng không qua bộ đệm.
+	f *os.File
 }
 
 // Open mở (hoặc tạo) file <dir>/<name>.jsonl ở chế độ ghi nối tiếp.
@@ -109,6 +130,8 @@ func ReadAll(dir string) ([]Record, error) {
 	return out, nil
 }
 
+// readFile đọc một file .jsonl, mỗi dòng một Record.
+// Dòng hỏng (vd dòng cuối đang ghi dở khi đọc) bị bỏ qua thay vì làm hỏng cả lần đọc.
 func readFile(path string) ([]Record, error) {
 	f, err := os.Open(path)
 	if err != nil {

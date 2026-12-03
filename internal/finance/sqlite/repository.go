@@ -63,6 +63,10 @@ const insertInvoice = `INSERT INTO invoices
 	(invoice_no, event_id, student_id, course_id, credits, amount, created_by, created_at)
 	VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
 
+// insert ghi một hóa đơn và gán inv.ID.
+//
+// Tham số q là interface nhỏ chỉ có ExecContext: truyền vào *sql.DB (ghi lẻ, InsertInvoice) hoặc *sql.Tx
+// (ghi trong transaction, InsertInvoiceOnce) đều được – một hàm dùng cho cả hai, không lặp câu SQL.
 func insert(ctx context.Context, q interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }, inv *finance.Invoice) error {
@@ -75,10 +79,33 @@ func insert(ctx context.Context, q interface {
 	return err
 }
 
+// InsertInvoice ghi hóa đơn KHÔNG kiểm tra trùng.
+// Chỉ dùng khi chạy worker với -idempotent=false để trình diễn lỗi lập trùng (T11a).
 func (r *Repository) InsertInvoice(ctx context.Context, inv *finance.Invoice) error {
 	return insert(ctx, r.db, inv)
 }
 
+// InsertInvoiceOnce ghi hóa đơn nếu event_id CHƯA được xử lý; nếu đã xử lý thì trả hóa đơn cũ kèm
+// finance.ErrAlreadyProcessed. Đây là mẫu Idempotent Receiver.
+//
+// VÌ SAO CẦN:
+//
+//	RabbitMQ bảo đảm giao ÍT NHẤT một lần. Worker lập hóa đơn xong rồi chết TRƯỚC khi ack → RabbitMQ giao
+//	lại cho worker khác → không kiểm tra thì lập hóa đơn lần hai (T11a cho thấy CSDL có 2 hóa đơn).
+//
+// BA ĐIỀU LÀM CHO NÓ ĐÚNG:
+//  1. Kiểm tra và ghi trong CÙNG một transaction: hóa đơn và dấu "đã xử lý" cùng commit hoặc cùng mất.
+//     Tách ra hai lần ghi thì: đánh dấu trước rồi chết → mất hóa đơn; lập trước rồi chết → trùng.
+//  2. BEGIN IMMEDIATE (cấu hình _txlock=immediate ở sqlitedb): lấy khóa ghi ngay từ đầu, nên hai worker
+//     không thể cùng đọc thấy "chưa có" rồi cùng ghi (lỗi check-then-act). Bên thứ hai chờ ở BEGIN,
+//     tới lượt thì SELECT đã thấy dòng của bên thứ nhất.
+//  3. processed_events.event_id là PRIMARY KEY: chốt chặn cuối, dù có lỗi logic thì CSDL cũng không cho
+//     hai dòng cùng event_id.
+//
+// SO VỚI CÁCH "ĐẶT invoices.event_id UNIQUE":
+//
+//	cũng chặn được trùng, nhưng khi đó T11a không trình diễn được lỗi. Tách bảng processed_events còn cho
+//	phép ghi lại ai xử lý, lúc nào – dùng được cho mọi loại nghiệp vụ, không riêng hóa đơn.
 func (r *Repository) InsertInvoiceOnce(ctx context.Context, inv *finance.Invoice) (*finance.Invoice, error) {
 	// BEGIN IMMEDIATE (do _txlock=immediate): giữ khóa ghi từ đầu tới lúc commit.
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -132,8 +159,11 @@ func (r *Repository) InvoicesByEventPrefix(ctx context.Context, prefix string) (
 	return out, rows.Err()
 }
 
+// scanner: thứ có hàm Scan – cả *sql.Row (QueryRow) lẫn *sql.Rows (Query) đều thỏa,
+// nên scanInvoice dùng được cho đọc một dòng và đọc nhiều dòng.
 type scanner interface{ Scan(dest ...any) error }
 
+// scanInvoice đọc một dòng invoices thành finance.Invoice (thời gian lưu dạng chuỗi RFC3339).
 func scanInvoice(s scanner) (*finance.Invoice, error) {
 	var inv finance.Invoice
 	var created string
@@ -145,6 +175,8 @@ func scanInvoice(s scanner) (*finance.Invoice, error) {
 	return &inv, nil
 }
 
+// escapeLike: thoát các ký tự đặc biệt của LIKE (\, %, _) để prefix được so khớp đúng từng chữ.
+// event_id như "ev-a3f9-" không có ký tự này, nhưng thoát cho chắc khi prefix đến từ dòng lệnh.
 func escapeLike(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }

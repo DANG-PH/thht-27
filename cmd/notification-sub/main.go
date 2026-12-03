@@ -17,7 +17,9 @@ import (
 	"nmtht/chude07/internal/transport/consumer"
 )
 
+// main: cấu trúc giống cmd/finance-sub (xem comment ở đó); chỉ khác tên, queue và nghiệp vụ.
 func main() {
+	// -delay giả lập thời gian gửi một thông báo, nhờ đó trên trang web kịp thấy thông điệp nằm chờ trong queue.
 	delay := flag.Duration("delay", 300*time.Millisecond, "thời gian giả lập gửi một thông báo")
 	flag.Parse()
 

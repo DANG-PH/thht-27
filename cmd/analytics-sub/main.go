@@ -22,6 +22,7 @@ import (
 	"nmtht/chude07/internal/transport/consumer"
 )
 
+// courseStat: số liệu của một học phần.
 type courseStat struct {
 	name    string
 	count   int // số sinh viên đang đăng ký (đăng ký − hủy)
@@ -37,8 +38,10 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// Không cần khóa (mutex): consumer.Run gọi hàm nghiệp vụ lần lượt từng thông điệp trong một vòng lặp,
+	// không bao giờ hai lời gọi chạy cùng lúc.
 	stats := map[string]*courseStat{}
-	total := 0
+	total := 0 // tổng số lượt đang đăng ký, mọi học phần
 
 	err = consumer.Run(ctx, consumer.Options{
 		URL:        cfg.AMQPURL,
@@ -47,6 +50,7 @@ func main() {
 		Queue:      "analytics.events", // queue riêng của Analytics
 		BindingKey: "#",                // nhận mọi sự kiện
 	}, func(ev event.Event) error {
+		// Nhận cả đăng ký lẫn hủy (binding "#"): đăng ký thì cộng, hủy thì trừ.
 		s, ok := stats[ev.CourseID]
 		if !ok {
 			s = &courseStat{name: ev.CourseName}
@@ -66,6 +70,7 @@ func main() {
 		return nil
 	})
 
+	// Run chỉ trả về khi dừng (Ctrl+C) hoặc gặp lỗi không tự xử lý được → in bảng tổng kết rồi thoát.
 	printSummary(stats, total)
 	if err != nil {
 		log.Fatal(err)

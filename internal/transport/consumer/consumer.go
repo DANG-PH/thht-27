@@ -52,6 +52,22 @@ type Options struct {
 
 // Run chặn cho đến khi ctx kết thúc (main hủy ctx khi nhận Ctrl+C / SIGTERM).
 // Mất kết nối tới RabbitMQ thì tự kết nối lại, chờ tăng dần 1s, 2s, 4s… tối đa 10s giữa các lần thử.
+//
+// MÔ HÌNH KẾT NỐI LẠI:
+//
+//	for {
+//	    session()            // kết nối → khai báo queue → consume → xử lý tới khi kết nối đứt
+//	    nếu ctx đã hủy       → dừng êm (return nil)
+//	    nếu lỗi cấu hình     → dừng hẳn (thử lại cũng vô ích, để người vận hành thấy ngay)
+//	    còn lại              → chờ backoff rồi thử phiên mới
+//	}
+//
+// Mỗi phiên KHAI BÁO LẠI queue / binding: broker khởi động lại mà mất topology (không durable) thì
+// phiên mới tự dựng lại. T12 trình diễn: restart RabbitMQ, worker in "ĐÃ KẾT NỐI LẠI" và xử lý tiếp
+// mà không cần khởi động lại tiến trình.
+//
+// SO VỚI ĐỂ pm2 KHỞI ĐỘNG LẠI TIẾN TRÌNH: cũng chạy được, nhưng mất thời gian khởi động và log khó
+// đọc hơn; tự kết nối lại trong tiến trình thì giữ nguyên trạng thái (đếm, log) và nhanh hơn.
 func Run(ctx context.Context, opts Options, handle Handler) error {
 	if opts.URL == "" || opts.LogDir == "" || opts.Service == "" || opts.Queue == "" {
 		return errors.New("consumer: thiếu URL, LogDir, Service hoặc Queue")
@@ -112,15 +128,30 @@ func isFatal(e *amqp.Error) bool {
 	return e.Code == amqp.AccessRefused || e.Code == amqp.PreconditionFailed || e.Code == amqp.NotAllowed
 }
 
+// worker: trạng thái dùng chung giữa các phiên kết nối của một tiến trình consumer.
 type worker struct {
-	opts     Options
+	// opts: cấu hình do main truyền vào (queue, binding, prefetch...), không đổi suốt đời tiến trình.
+	opts Options
+	// scenario: "work" (đọc chung finance.work) hoặc "pubsub" (queue riêng bind vào exchange),
+	// suy ra từ opts.BindingKey; ghi vào mọi dòng nhật ký để web và verify tách hai kịch bản.
 	scenario string
-	handle   Handler
-	evlog    *evidence.Log
+	// handle: nghiệp vụ (lập hóa đơn, gửi thư...). Tầng này không biết handle làm gì, chỉ nhìn lỗi trả về.
+	handle Handler
+	// evlog: file nhật ký bằng chứng logs/<service>[-<instance>].jsonl – nguồn dữ liệu của web và verify.
+	evlog *evidence.Log
 }
 
 // session: kết nối, khai báo topology, nhận thông điệp tới khi mất kết nối hoặc ctx kết thúc.
 // started = true nếu đã kết nối và bắt đầu nhận được (để đặt lại thời gian chờ kết nối lại).
+//
+// CÁC BƯỚC CỦA MỘT PHIÊN:
+//  1. Kết nối (lần đầu thử nhiều lần vì container RabbitMQ cần vài giây mới nhận kết nối).
+//  2. (ii) Hỏi queue riêng đã có chưa – chưa có nghĩa là subscriber tham gia lần đầu.
+//  3. Khai báo queue (i) hoặc exchange + queue riêng + binding (ii). Khai báo là idempotent.
+//  4. Prefetch = 1 (fair dispatch).
+//  5. Consume với ack THỦ CÔNG.
+//  6. Ghi bản ghi "subscribed" (kèm binding) – web và verify biết subscriber này nhận loại sự kiện nào, từ lúc nào.
+//  7. Vòng lặp: mỗi thông điệp → process(); kênh đóng (mất kết nối) → kết thúc phiên.
 func (w *worker) session(ctx context.Context, first bool) (started bool, err error) {
 	var conn *amqp.Connection
 	if first {
@@ -202,8 +233,28 @@ func (w *worker) session(ctx context.Context, first bool) (started bool, err err
 	}
 }
 
+// process xử lý MỘT thông điệp và quyết định ack hay nack. Đây là chỗ trả lời câu
+// "khi nào thông điệp bị xóa khỏi queue?".
+//
+// 5 NHÁNH:
+//
+//	nhánh   khi nào                                   lệnh AMQP               kết quả                    ca kiểm thử
+//	①       body sai hợp đồng (Decode lỗi)            Nack(requeue=false)     → dead-letter queue        T3
+//	②       handler trả nil                           Ack                     broker xóa thông điệp      T1, T4…
+//	③       handler báo ErrDuplicate (đã xử lý)       Ack                     không làm lại nghiệp vụ    T11b
+//	④       handler lỗi, Redelivered = false          Nack(requeue=true)      về lại queue, thử 1 lần    –
+//	⑤       handler lỗi, Redelivered = true           Nack(requeue=false)     → dead-letter queue        –
+//
+// MỌI NHÁNH ĐỀU GHI NHẬT KÝ (received / processed / duplicate / rejected / requeued / dead-lettered):
+// web vẽ hình chạy và verify đối chiếu đều dựa trên các dòng này.
+//
+// HẠN CHẾ: ④/⑤ dùng cờ Redelivered làm bộ đếm thử lại. Cờ này cũng bật khi thông điệp được giao lại vì
+// worker TRƯỚC chết (không phải vì lỗi), nên trường hợp đó lỗi lần đầu là vào dead-letter luôn.
+// Cách chính xác hơn: đếm số lần thử bằng header riêng, hoặc dùng retry queue có TTL.
 func (w *worker) process(d amqp.Delivery) {
 	ev, decodeErr := event.Decode(d.Body)
+	// Mã sự kiện: ưu tiên thuộc tính message_id của AMQP (Academic luôn đặt), vì body hỏng thì
+	// không đọc được event_id trong body – vẫn cần mã để ghi nhật ký thông điệp bị từ chối.
 	id := d.MessageId
 	if id == "" {
 		id = ev.EventID

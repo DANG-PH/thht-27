@@ -28,6 +28,8 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// So với cmd/finance-sub, chỗ khác đáng chú ý là BindingKey: Game chỉ nhận "student.enrolled",
+	// Finance nhận "student.*". Mỗi subscriber tự chọn nhận gì, Academic vẫn gửi y như cũ.
 	err = consumer.Run(ctx, consumer.Options{
 		URL:        cfg.AMQPURL,
 		LogDir:     cfg.LogDir,
@@ -35,6 +37,8 @@ func main() {
 		Queue:      "game.events",
 		BindingKey: event.TypeStudentEnrolled, // chỉ sự kiện đăng ký
 	}, func(ev event.Event) error {
+		// Nghiệp vụ giả lập: in ra màn hình. Hình nhân vật trên trang web được vẽ từ nhật ký bằng chứng
+		// (dòng "processed" của game), không phải do service này gửi lên web.
 		log.Printf("  nhân vật %s (%s) xuất hiện trước tòa %s", ev.StudentID, ev.FullName, ev.CourseID)
 		return nil
 	})

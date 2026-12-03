@@ -28,6 +28,14 @@ import (
 	"nmtht/chude07/internal/config"
 )
 
+// main khởi động dashboard theo thứ tự:
+//
+//  1. Đọc cấu hình (.env) và cờ dòng lệnh.
+//  2. Tạo hub – nơi giữ lịch sử và phát tin cho mọi trình duyệt đang mở trang.
+//  3. Chạy hai goroutine nạp dữ liệu vào hub:
+//     - runTailer: đọc dòng mới trong logs/*.jsonl (sự kiện đã gửi, đã nhận, đã xử lý...)
+//     - runQueuePoller: mỗi giây hỏi RabbitMQ số thông điệp trong từng queue và hỏi Academic outbox còn bao nhiêu.
+//  4. Mở HTTP server. Ctrl+C / SIGTERM → hủy ctx → hai goroutine dừng, các kết nối SSE đóng, server tắt.
 func main() {
 	cfg, err := config.Load()
 	if err != nil {
@@ -88,15 +96,29 @@ func main() {
 	}
 }
 
+// server gom những thứ các HTTP handler cần dùng chung.
 type server struct {
-	hub         *hub
-	academicURL string
-	client      *http.Client
-	maxN        int
-	limit       *limiter
+	hub         *hub         // nguồn dữ liệu cho /api/stream và /api/queues
+	academicURL string       // /api/send và /api/catalog chuyển tiếp sang đây
+	client      *http.Client // dùng để gọi Academic
+	maxN        int          // chặn trên số sự kiện một lần gửi (trang web không gửi được 1 triệu)
+	limit       *limiter     // nil = không giới hạn số lần gửi
 }
 
 // stream giữ kết nối mở và đẩy sự kiện xuống trình duyệt theo chuẩn Server-Sent Events.
+//
+// SSE là HTTP thường, phản hồi không bao giờ kết thúc; mỗi tin là vài dòng văn bản, cách nhau một dòng trống:
+//
+//	event: record
+//	data: {"service":"finance-worker","status":"processed",...}
+//
+// Trình duyệt mở bằng new EventSource(url) và tự kết nối lại nếu đứt. Chỉ cần đẩy một chiều
+// (server → trình duyệt) nên dùng SSE, đơn giản hơn WebSocket.
+//
+// CÁC BƯỚC:
+//  1. Đăng ký với hub: nhận lịch sử hiện có (initial) và một kênh cho tin mới.
+//  2. Gửi lịch sử trước để trang mới mở thấy ngay những gì đã xảy ra.
+//  3. Lặp: có tin mới thì gửi; 15 giây không có gì thì gửi dòng ping; trình duyệt đóng trang thì thoát.
 func (s *server) stream(w http.ResponseWriter, r *http.Request) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -138,6 +160,7 @@ func (s *server) stream(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// queues trả số liệu queue mới nhất mà runQueuePoller đã lấy (không gọi RabbitMQ mỗi lần có request).
 func (s *server) queues(w http.ResponseWriter, r *http.Request) {
 	payload := s.hub.currentQueues()
 	if payload == nil {
@@ -148,6 +171,17 @@ func (s *server) queues(w http.ResponseWriter, r *http.Request) {
 }
 
 // send chuyển tiếp yêu cầu gửi sang Academic. Trang web chỉ cần biết một địa chỉ là dashboard.
+//
+// VÌ SAO KHÔNG CHO TRÌNH DUYỆT GỌI THẲNG ACADEMIC:
+//
+//	Academic chỉ nghe ở 127.0.0.1, không mở ra Internet. Mọi lượt gửi từ trang công khai đi qua đây,
+//	nên chỉ cần một chỗ chặn: giới hạn số sự kiện mỗi lần (maxN) và số lần gửi mỗi phút (limiter).
+//
+// CÁC BƯỚC:
+//  1. Đọc body (tối đa 4 KB – yêu cầu hợp lệ chỉ vài chục byte).
+//  2. Chỉ đọc trường n để kiểm tra; các trường khác để Academic tự kiểm tra.
+//  3. Hết lượt gửi → 429.
+//  4. Gửi nguyên body sang Academic, trả nguyên mã và nội dung Academic trả về (202, 400...).
 func (s *server) send(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, 4096))
 	if err != nil {
@@ -206,6 +240,8 @@ func (s *server) catalog(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(w, resp.Body)
 }
 
+// withCORS thêm header CORS để trang web chạy ở địa chỉ khác (vd npm run dev cổng 3000) vẫn gọi được API.
+// Trình duyệt gửi OPTIONS hỏi trước khi POST (preflight) → trả 204 luôn, không vào handler.
 func withCORS(origin string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", origin)
@@ -219,6 +255,7 @@ func withCORS(origin string, next http.Handler) http.Handler {
 	})
 }
 
+// writeJSON trả v dưới dạng JSON kèm mã HTTP status.
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)

@@ -12,17 +12,31 @@ import (
 const maxHistory = 3000
 
 // hub giữ lịch sử bản ghi và danh sách trình duyệt đang kết nối, phát mỗi bản ghi mới tới tất cả.
+//
+// MÔ HÌNH (giống hub WebSocket của game-service-go, nhưng một chiều qua SSE):
+//
+//	runTailer ──publishRecords──► hub ──► mỗi trình duyệt một kênh (clients) ──► handler stream ghi ra HTTP
+//	runQueuePoller ─publishQueues─┘
+//
+// Trình duyệt mới mở trang nhận "snapshot" (lịch sử gần nhất) rồi các bản ghi mới; nhờ vậy mở trang giữa
+// chừng vẫn thấy đủ dữ liệu.
 type hub struct {
-	mu      sync.Mutex
+	// mu bảo vệ mọi trường bên dưới: tailer, poller và các handler HTTP chạy ở goroutine khác nhau.
+	mu sync.Mutex
+	// records: tối đa maxHistory bản ghi gần nhất, gửi làm "snapshot" cho trình duyệt mới.
 	records []evidence.Record
 	queues  []byte // JSON số liệu queue gần nhất
+	// clients: mỗi trình duyệt đang mở trang một kênh; broadcastLocked bỏ khung nếu kênh đầy.
 	clients map[chan []byte]struct{}
 }
 
+// newHub: chưa có lịch sử, chưa có trình duyệt nào.
 func newHub() *hub {
 	return &hub{clients: map[chan []byte]struct{}{}}
 }
 
+// publishRecords: thêm bản ghi mới vào lịch sử (cắt bớt nếu quá maxHistory) và phát từng bản ghi
+// tới mọi trình duyệt dưới dạng sự kiện SSE "record" – mỗi bản ghi thành một hình chạy trên sơ đồ.
 func (h *hub) publishRecords(rs []evidence.Record) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -46,6 +60,7 @@ func (h *hub) resetRecords() {
 	h.broadcastLocked(sseFrame("reset", []byte("{}")))
 }
 
+// publishQueues: phát số liệu queue / binding / outbox mới (sự kiện SSE "queues"), poller gọi mỗi giây.
 func (h *hub) publishQueues(payload []byte) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -56,6 +71,7 @@ func (h *hub) publishQueues(payload []byte) {
 	h.broadcastLocked(sseFrame("queues", payload))
 }
 
+// currentQueues: số liệu queue gần nhất, cho GET /api/queues (không cần mở SSE).
 func (h *hub) currentQueues() []byte {
 	h.mu.Lock()
 	defer h.mu.Unlock()

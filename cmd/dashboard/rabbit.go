@@ -1,3 +1,12 @@
+// rabbit.go: lấy số liệu của broker cho trang web.
+//
+// VÌ SAO DÙNG MANAGEMENT API (HTTP) MÀ KHÔNG DÙNG AMQP:
+//
+//	Qua AMQP chỉ hỏi được từng queue đã biết tên (QueueDeclarePassive) và không xem được binding.
+//	Management API (cổng 15672, chính là API mà trang quản trị RabbitMQ dùng) trả về mọi queue,
+//	số thông điệp đang chờ / đang xử lý dở, số consumer và danh sách binding trong một lần gọi.
+//	Dashboard chỉ ĐỌC, không publish hay consume gì, nên không ảnh hưởng luồng tích hợp.
+
 package main
 
 import (
@@ -27,6 +36,7 @@ type bindingInfo struct {
 	Key   string `json:"key"`
 }
 
+// queuesPayload: gói số liệu gửi xuống trình duyệt mỗi khi có thay đổi (sự kiện SSE "queues").
 type queuesPayload struct {
 	Queues   []queueInfo   `json:"queues"`
 	Bindings []bindingInfo `json:"bindings"`
@@ -70,6 +80,8 @@ func getJSON(ctx context.Context, client *http.Client, url, user, pass string, o
 	return false, json.NewDecoder(resp.Body).Decode(out)
 }
 
+// fetchQueues đọc mọi queue của vhost "/", sắp theo tên để thứ tự trên trang không nhảy lung tung.
+// columns=... chỉ lấy 4 trường cần dùng, đỡ phải tải cả khối thống kê lớn.
 func fetchQueues(ctx context.Context, client *http.Client, base, user, pass string) ([]queueInfo, error) {
 	// %2F là vhost mặc định "/" đã mã hóa URL.
 	url := strings.TrimRight(base, "/") + "/api/queues/%2F?columns=name,messages_ready,messages_unacknowledged,consumers"

@@ -88,6 +88,10 @@ func runOf(eventID string) string {
 	return parts[1]
 }
 
+// batch: mọi bản ghi của MỘT lần gửi (một mã run), đã chia sẵn theo vai trò.
+//
+// Một lần gửi = một lần bấm nút / gọi API (vd "Gửi 12 lượt"); mọi event ID của nó có dạng ev-<run>-<số>.
+// Đối chiếu theo từng lần gửi để kết quả không bị lẫn với các lần trước trong cùng nhật ký.
 type batch struct {
 	run       string
 	normal    []evidence.Record            // bản ghi "published" của sự kiện hợp lệ, theo thứ tự gửi
@@ -95,6 +99,13 @@ type batch struct {
 	byEvent   map[string][]evidence.Record // bản ghi phía consumer, theo event ID
 }
 
+// selectBatch gom các bản ghi của lần gửi run trong kịch bản scenario.
+// run rỗng → lấy lần gửi MỚI NHẤT (dòng "published" có thời gian lớn nhất của Academic).
+//
+// Chia làm ba nhóm:
+//   - normal: sự kiện hợp lệ Academic đã gửi (đây là "danh sách phải có" để đối chiếu);
+//   - malformed: thông điệp cố ý sai hợp đồng (kỳ vọng bị từ chối, không tính vào "phải xử lý");
+//   - byEvent: mọi dòng phía bên nhận (received, processed, duplicate…) theo từng event ID.
 func selectBatch(recs []evidence.Record, scenario, run string) (*batch, error) {
 	isPublished := func(r evidence.Record) bool {
 		return r.Service == "academic" && r.Scenario == scenario && r.Status == evidence.Published
@@ -132,6 +143,7 @@ func selectBatch(recs []evidence.Record, scenario, run string) (*batch, error) {
 	return b, nil
 }
 
+// step: một bước trong cột "DIỄN BIẾN", vd "W3:received(giao lại)".
 func step(r evidence.Record) string {
 	s := r.Instance + ":" + string(r.Status)
 	if r.Redelivered {
@@ -140,6 +152,7 @@ func step(r evidence.Record) string {
 	return s
 }
 
+// orDash: in "–" thay cho chuỗi rỗng để bảng dễ đọc.
 func orDash(s string) string {
 	if s == "" {
 		return "–"
@@ -159,6 +172,17 @@ func reportMalformed(w io.Writer, b *batch) {
 	}
 }
 
+// reportWork đối chiếu kịch bản (i): mỗi sự kiện hợp lệ phải được xử lý thành công ĐÚNG MỘT LẦN.
+//
+// HAI NGUỒN, KIỂM TRA ĐỘC LẬP:
+//  1. Nhật ký: mỗi sự kiện có đúng một dòng "processed" (hoặc được chặn trùng "duplicate").
+//  2. CSDL Finance: mỗi sự kiện có đúng MỘT hóa đơn.
+//
+// VÌ SAO PHẢI CÓ (2): nhật ký ack có thể "đẹp" trong khi dữ liệu sai. T11a: worker lập hóa đơn rồi chết
+// trước khi ack → RabbitMQ giao lại → worker khác lập lần nữa. Nhật ký chỉ có MỘT dòng processed
+// (worker chết không kịp ghi) nhưng CSDL có HAI hóa đơn. Chỉ đếm CSDL mới thấy lỗi.
+//
+// Trả về true = ĐẠT. In bảng từng sự kiện, phân tải theo worker, danh sách giao lại / thiếu / trùng.
 func reportWork(w io.Writer, recs []evidence.Record, run string, invoices invoiceLookup) (bool, error) {
 	b, err := selectBatch(recs, evidence.ScenarioWork, run)
 	if err != nil {
@@ -167,6 +191,7 @@ func reportWork(w io.Writer, recs []evidence.Record, run string, invoices invoic
 	fmt.Fprintf(w, "KỊCH BẢN (i) – MESSAGE QUEUE – lần gửi %s: %d sự kiện hợp lệ, %d sai hợp đồng\n\n",
 		b.run, len(b.normal), len(b.malformed))
 
+	// Hóa đơn THẬT trong CSDL Finance của lần gửi này, theo event ID (nil nếu không mở được CSDL).
 	var db map[string][]finance.Invoice
 	if invoices != nil {
 		if db, err = invoices("ev-" + b.run + "-"); err != nil {
@@ -174,6 +199,9 @@ func reportWork(w io.Writer, recs []evidence.Record, run string, invoices invoic
 		}
 	}
 
+	// perWorker: mỗi worker ack xong bao nhiêu sự kiện (để thấy chia tải 4/4/4).
+	// missing: chưa ai xử lý xong · dup: hơn một worker xử lý xong (theo nhật ký)
+	// redelivered: RabbitMQ đã giao lại · skipped: lần giao lại bị chặn trùng · dbBad: CSDL không đúng 1 hóa đơn.
 	perWorker := map[string]int{}
 	var missing, dup, redelivered, skipped, dbBad []string
 
@@ -183,6 +211,8 @@ func reportWork(w io.Writer, recs []evidence.Record, run string, invoices invoic
 	} else {
 		fmt.Fprintln(tw, "EVENT ID\tACK XONG BỞI\tDIỄN BIẾN (nhật ký)")
 	}
+	// Mỗi sự kiện hợp lệ: duyệt các dòng phía bên nhận theo thời gian, rút ra ai xử lý xong,
+	// có bị giao lại không, có bị chặn trùng không; rồi so với số hóa đơn trong CSDL.
 	for _, p := range b.normal {
 		id := p.EventID
 		var doneBy, steps []string
@@ -250,6 +280,8 @@ func reportWork(w io.Writer, recs []evidence.Record, run string, invoices invoic
 	}
 	reportMalformed(w, b)
 
+	// ĐẠT khi cả nhật ký lẫn CSDL đều đúng. Trường hợp "nhật ký đúng, CSDL sai" được giải thích riêng
+	// vì đó chính là lỗi T11a muốn trình diễn.
 	ok := len(missing) == 0 && len(dup) == 0 && len(dbBad) == 0
 	switch {
 	case ok:
@@ -284,6 +316,18 @@ func (s subscription) at(t time.Time) (binding string, joined bool) {
 	return binding, joined
 }
 
+// reportPubSub đối chiếu kịch bản (ii): mỗi subscriber phải xử lý MỖI sự kiện mà nó ĐĂNG KÝ,
+// và KHÔNG nhận sự kiện nó không đăng ký.
+//
+// "LẼ RA PHẢI NHẬN" TÍNH THẾ NÀO:
+//
+//	want = subscriber đã tham gia lúc sự kiện được gửi  VÀ  binding của nó khớp loại sự kiện (TopicMatch)
+//
+// Vì exchange chỉ chép vào những queue ĐANG TỒN TẠI lúc publish, subscriber bật sau lần gửi không có
+// bản sao – đó là đúng thiết kế, in "·" chứ không phải lỗi (T6). Không đăng ký loại sự kiện thì in "–" (T10).
+//
+// KÝ HIỆU TRONG BẢNG: ✓ xử lý đúng một lần · ✓×n xử lý n lần · … đã nhận, đang xử lý ·
+// ✗ lẽ ra phải nhận mà chưa có · – không đăng ký · · chưa tham gia · ! nhận sự kiện không đăng ký (lỗi định tuyến).
 func reportPubSub(w io.Writer, recs []evidence.Record, run string) (bool, error) {
 	b, err := selectBatch(recs, evidence.ScenarioPubSub, run)
 	if err != nil {
@@ -316,6 +360,8 @@ func reportPubSub(w io.Writer, recs []evidence.Record, run string) (bool, error)
 	fmt.Fprintf(w, "KỊCH BẢN (ii) – PUBLISH/SUBSCRIBE – lần gửi %s: %d sự kiện hợp lệ, %d sai hợp đồng\n\n",
 		b.run, len(b.normal), len(b.malformed))
 
+	// expected[s]: số sự kiện subscriber s lẽ ra phải nhận · got[s]: số đã xử lý đúng một lần
+	// unexpected: những lần nhận sự kiện không đăng ký (không bao giờ được có).
 	expected, got := map[string]int{}, map[string]int{}
 	var unexpected []string
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
@@ -333,6 +379,7 @@ func reportPubSub(w io.Writer, recs []evidence.Record, run string) (bool, error)
 		if evType == "" {
 			evType = event.TypeStudentEnrolled // nhật ký cũ
 		}
+		// Một ô cho mỗi subscriber: so "lẽ ra phải nhận" (binding lúc gửi) với "đã nhận / đã xử lý" (nhật ký).
 		cells := make([]string, len(subs))
 		for i, s := range subs {
 			binding, joined := subsInfo[s].at(p.Time)
