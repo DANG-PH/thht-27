@@ -1,0 +1,257 @@
+{
+  "05a24c9f83815b06": {
+    "scenario": "work",
+    "events": [
+      {
+        "event_id": "ev-05a24c9f83815b06-001",
+        "event_type": "student.enrolled",
+        "student_id": "SV001",
+        "course_id": "TH301",
+        "malformed": false,
+        "created_at": 1796380481041,
+        "published_at": 1796380481069,
+        "invoice_count": 1
+      },
+      {
+        "event_id": "ev-05a24c9f83815b06-002",
+        "event_type": "student.enrolled",
+        "student_id": "SV002",
+        "course_id": "TH301",
+        "malformed": false,
+        "created_at": 1796380481041,
+        "published_at": 1796380481076,
+        "invoice_count": 1
+      },
+      {
+        "event_id": "ev-05a24c9f83815b06-003",
+        "event_type": "student.enrolled",
+        "student_id": "SV003",
+        "course_id": "TH301",
+        "malformed": false,
+        "created_at": 1796380481041,
+        "published_at": 1796380481081,
+        "invoice_count": 1
+      },
+      {
+        "event_id": "ev-05a24c9f83815b06-004",
+        "event_type": "student.enrolled",
+        "student_id": "SV001",
+        "course_id": "CS201",
+        "malformed": false,
+        "created_at": 1796380481041,
+        "published_at": 1796380481085,
+        "invoice_count": 1
+      },
+      {
+        "event_id": "ev-05a24c9f83815b06-005",
+        "event_type": "student.enrolled",
+        "student_id": "SV002",
+        "course_id": "CS201",
+        "malformed": false,
+        "created_at": 1796380481041,
+        "published_at": 1796380481090,
+        "invoice_count": 1
+      },
+      {
+        "event_id": "ev-05a24c9f83815b06-006",
+        "event_type": "student.enrolled",
+        "student_id": "SV003",
+        "course_id": "CS201",
+        "malformed": false,
+        "created_at": 1796380481041,
+        "published_at": 1796380481095,
+        "invoice_count": 1
+      },
+      {
+        "event_id": "ev-05a24c9f83815b06-007",
+        "event_type": "student.enrolled",
+        "student_id": "SV001",
+        "course_id": "CS102",
+        "malformed": false,
+        "created_at": 1796380481041,
+        "published_at": 1796380481107,
+        "invoice_count": 1
+      },
+      {
+        "event_id": "ev-05a24c9f83815b06-008",
+        "event_type": "student.enrolled",
+        "student_id": "SV002",
+        "course_id": "CS102",
+        "malformed": false,
+        "created_at": 1796380481041,
+        "published_at": 1796380481111,
+        "invoice_count": 1
+      },
+      {
+        "event_id": "ev-05a24c9f83815b06-009",
+        "event_type": "student.enrolled",
+        "student_id": "SV003",
+        "course_id": "CS102",
+        "malformed": false,
+        "created_at": 1796380481041,
+        "published_at": 1796380481119,
+        "invoice_count": 1
+      },
+      {
+        "event_id": "ev-05a24c9f83815b06-010",
+        "event_type": "student.enrolled",
+        "student_id": "SV001",
+        "course_id": "MA101",
+        "malformed": false,
+        "created_at": 1796380481041,
+        "published_at": 1796380481126,
+        "invoice_count": 1
+      },
+      {
+        "event_id": "ev-05a24c9f83815b06-011",
+        "event_type": "student.enrolled",
+        "student_id": "SV002",
+        "course_id": "MA101",
+        "malformed": false,
+        "created_at": 1796380481041,
+        "published_at": 1796380481136,
+        "invoice_count": 1
+      },
+      {
+        "event_id": "ev-05a24c9f83815b06-012",
+        "event_type": "student.enrolled",
+        "student_id": "SV003",
+        "course_id": "MA101",
+        "malformed": false,
+        "created_at": 1796380481041,
+        "published_at": 1796380481141,
+        "invoice_count": 1
+      }
+    ],
+    "processed_by": {
+      "W3": 4,
+      "W2": 4,
+      "W1": 4
+    },
+    "totals": {
+      "published": 195,
+      "processed": {
+        "W1": 65,
+        "W2": 64,
+        "W3": 65
+      },
+      "duplicates": {}
+    },
+    "checked_at": "2026-12-04T10:37:17.119596831Z"
+  },
+  "2f4090baaac3a246": {
+    "scenario": "pubsub",
+    "events": [
+      {
+        "event_id": "ev-2f4090baaac3a246-001",
+        "event_type": "student.enrolled",
+        "student_id": "SV001",
+        "course_id": "TH301",
+        "malformed": false,
+        "created_at": 1796380520420,
+        "published_at": 1796380520439,
+        "invoice_count": null
+      },
+      {
+        "event_id": "ev-2f4090baaac3a246-002",
+        "event_type": "student.enrolled",
+        "student_id": "SV002",
+        "course_id": "TH301",
+        "malformed": false,
+        "created_at": 1796380520420,
+        "published_at": 1796380520449,
+        "invoice_count": null
+      },
+      {
+        "event_id": "ev-2f4090baaac3a246-003",
+        "event_type": "student.enrolled",
+        "student_id": "SV003",
+        "course_id": "TH301",
+        "malformed": false,
+        "created_at": 1796380520420,
+        "published_at": 1796380520458,
+        "invoice_count": null
+      },
+      {
+        "event_id": "ev-2f4090baaac3a246-004",
+        "event_type": "student.enrolled",
+        "student_id": "SV001",
+        "course_id": "CS201",
+        "malformed": false,
+        "created_at": 1796380520420,
+        "published_at": 1796380520467,
+        "invoice_count": null
+      },
+      {
+        "event_id": "ev-2f4090baaac3a246-005",
+        "event_type": "student.enrolled",
+        "student_id": "SV002",
+        "course_id": "CS201",
+        "malformed": false,
+        "created_at": 1796380520420,
+        "published_at": 1796380520477,
+        "invoice_count": null
+      },
+      {
+        "event_id": "ev-2f4090baaac3a246-006",
+        "event_type": "student.enrolled",
+        "student_id": "SV003",
+        "course_id": "CS201",
+        "malformed": false,
+        "created_at": 1796380520420,
+        "published_at": 1796380520493,
+        "invoice_count": null
+      }
+    ],
+    "processed_by": {
+      "audit": 6,
+      "analytics": 6,
+      "finance": 6,
+      "notification": 6
+    },
+    "totals": {
+      "published": 52,
+      "processed": {
+        "analytics": 52,
+        "audit": 37,
+        "finance": 52,
+        "game": 12,
+        "notification": 52
+      },
+      "duplicates": {}
+    },
+    "checked_at": "2026-12-04T10:37:17.283807597Z"
+  },
+  "0618abe01bed55c0": {
+    "scenario": "pubsub",
+    "events": [
+      {
+        "event_id": "ev-0618abe01bed55c0-001",
+        "event_type": "student.dropped",
+        "student_id": "SV001",
+        "course_id": "TH301",
+        "malformed": false,
+        "created_at": 1796380540212,
+        "published_at": 1796380540229,
+        "invoice_count": null
+      }
+    ],
+    "processed_by": {
+      "finance": 1,
+      "analytics": 1,
+      "notification": 1
+    },
+    "totals": {
+      "published": 52,
+      "processed": {
+        "analytics": 52,
+        "audit": 37,
+        "finance": 52,
+        "game": 12,
+        "notification": 52
+      },
+      "duplicates": {}
+    },
+    "checked_at": "2026-12-04T10:37:17.434216889Z"
+  }
+}

@@ -82,3 +82,29 @@ Frontend ứng dụng `ec71f109d6bcb5d5754565ff4349ed39ab564f28`, Dashboard back
 - Không reset log, xóa hộp lỗi hay thay dữ liệu tài chính để làm đẹp kết quả. Tổng gửi/xử lý có thể chênh nhau do ca thử tin lỗi trước đó.
 
 Ảnh viewport thật: [Message Queue toàn luồng](mq-overview-final.jpg), [giải thích bộ đếm và chọn lịch sử](mq-desktop-final.jpg), [Pub/Sub sau tin hủy](pubsub-cumulative.jpg), [nguyên nhân DLQ](evidence-dlq.jpg). Mobile: [Giới thiệu](home-mobile-final.jpg), [Message Queue](mq-mobile-final.jpg), [Pub/Sub](pubsub-mobile-final.jpg), [Bằng chứng](evidence-mobile-final.jpg).
+
+
+## Rà lại sau phản hồi còn rườm rà: luồng mặc định và chuyển động
+
+Frontend `426687ab96f46b3c814514a525052098652d08a3` đã triển khai trên VPS; checkout backend `6e458e4`. Bản này ưu tiên giúp người lần đầu biết bấm đâu và đọc kết quả ở đâu:
+
+- Giới thiệu: hai mô hình ngay sau mở đầu; ba bước demo ngắn. Vai trò chi tiết và so sánh gọi trực tiếp mở theo nhu cầu.
+- Hai trang demo: **1 Gửi thử → 2 Theo dõi tin di chuyển → 3 Kết quả**. Gửi mẫu là hành động chính; tự chọn/hủy học phần, lịch sử và bảng chi tiết có nhãn mở rõ. Kiểm thử ít nhất một lỗi vẫn là yêu cầu, có mục riêng.
+- Bằng chứng: mở sẵn yêu cầu chính; lỗi/ngoại lệ và ma trận từng tin mở riêng. Event ID gốc vẫn còn ở phần theo dõi, log và bản xuất JSON.
+- Hiệu ứng: gói tin lớn hơn, chu kỳ minh họa chậm hơn; nhãn Nhật ký đăng ký mới chia hai dòng để vừa ô. Sơ đồ thật chạy theo log mới, worker nổi viền khi đang giữ tin. Toast, kết quả và nội dung tab có chuyển động ngắn. Không tạo thêm dữ liệu hay tự chạy bộ đếm để trang trông bận.
+- Nút Hiệu ứng dùng chung bốn trang, lưu lựa chọn. Mặc định tắt khi thiết bị yêu cầu giảm chuyển động; người xem có thể chủ động bật. SVG ngoài màn hình/tab ẩn tạm dừng. Đã thử bật → tắt → bật và đổi trang: lựa chọn được giữ; tắt hiệu ứng vẫn có kết quả xử lý mới.
+
+Nghiệm thu trên bản triển khai:
+
+| Phép thử | Kết quả |
+|---|---|
+| MQ run `05a24c9f83815b06` | 12 tin, confirm đủ, 12 lượt xử lý, CSDL đúng 12/12 event có một hóa đơn. Khi đang xử lý có ba node busy với animation `busy-outline` và có packet thật. |
+| Pub/Sub run `2f4090baaac3a246` | 6 tin, Finance/Notification/Analytics/Audit đều 6/6; tổng 24 lượt xử lý. Tắt hiệu ứng vẫn cập nhật hoàn tất. |
+| Hủy run `0618abe01bed55c0` | Ba subscriber gốc 1/1, Audit 0/0. Mở mục tự chọn/hủy và bảng chi tiết bình thường; Analytics ghi biến động −1. |
+| Mobile 320×740 | Cả 4 trang clientWidth = scrollWidth = 305. Nút chính trong viewport đầu: home khoảng y537–584, MQ y656–702, Pub/Sub y661–707. |
+| Bằng chứng | End chuyển tới Nhật ký; nội dung tab có animation `gentle-enter` khi bật hiệu ứng. Tab chính, nhóm lỗi và ma trận vẫn truy cập được bằng bàn phím. |
+| Console | Không có lỗi trong hai tab nghiệm thu bản thật. |
+
+Đối chiếu máy: [các lô thật](guided-live-run-check.json), [kích thước mobile](guided-mobile-check.json). Ảnh: [hai mô hình](guided-home-models.jpg), [MQ đang xử lý](guided-mq-sending.jpg); mobile [giới thiệu](guided-home-mobile.jpg), [MQ](guided-mq-mobile.jpg), [Pub/Sub](guided-pubsub-mobile.jpg), [bằng chứng](guided-evidence-mobile.jpg).
+
+14 ca FE hồi quy, TypeScript và production build đạt. Không chạy lại toàn bộ bộ E2E RabbitMQ trong lần sửa bố cục này; các lô browser/API trên là phép thử mới. Đây là tự rà theo tác vụ, chưa phải nghiên cứu usability với người dùng độc lập. Tham khảo [NN/g Progressive Disclosure](https://www.nngroup.com/articles/progressive-disclosure/) và [W3C Pause, Stop, Hide](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html).
