@@ -11,7 +11,7 @@
 //	(ii) Academic ──► exchange academic.events (topic) ──┬─ "student.*"        ──► finance.events      ──► Finance
 //	                    key = loại sự kiện               ├─ "student.*"        ──► notification.events ──► Notification
 //	                    (student.enrolled | dropped)     ├─ "#"                ──► analytics.events    ──► Analytics
-//	                                                     └─ "student.enrolled" ──► game.events         ──► Game
+//	                                                     └─ "student.enrolled" ──► audit.events         ──► Game
 //
 //	Mọi queue nghiệp vụ: x-dead-letter-exchange = academic.dlx (fanout) ──► queue academic.dead-letter
 //

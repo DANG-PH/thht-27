@@ -77,7 +77,7 @@ trap cleanup EXIT
 
 # send <tham số academic...>: gửi, in ra mã lần gửi
 send() {
-	bin/academic "$@" 2>&1 | tee -a "$RUN/academic.out" | sed -n 's/.*lần gửi \([0-9a-f]\{4\}\):.*/\1/p'
+	bin/academic "$@" 2>&1 | tee -a "$RUN/academic.out" | sed -n 's/.*lần gửi \([0-9a-f]\{4,32\}\):.*/\1/p'
 }
 
 # queues: bảng số thông điệp từng queue, lấy trực tiếp từ broker
@@ -429,34 +429,34 @@ result T5 $rc "Subscriber tạm tắt: queue riêng giữ 5 thông điệp, bậ
 prev=$run
 
 # ---------------------------------------------------------------------------
-title "T6 – Thêm Game subscriber, không sửa Academic"
+title "T6 – Thêm Nhật ký đăng ký mới subscriber, không sửa Academic"
 F=$EVID/T6-them-subscriber.txt
-header "$F" "T6 – Chạy thêm cmd/game-sub (subscriber thứ tư), gửi 3 sự kiện"
-start game bin/game-sub
-wait_consumers game.events 1
+header "$F" "T6 – Chạy thêm cmd/audit-sub (subscriber thứ tư), gửi 3 sự kiện"
+start audit bin/audit-sub
+wait_consumers audit.events 1
 run=$(send -mode pubsub -n 3)
 wait_verify pubsub "$run" 20 "$F"
 rc=$?
 {
 	echo
-	echo "--- Lần gửi TRƯỚC khi có Game ($prev): cột game phải là '· (chưa tham gia)' vì lúc đó chưa có queue game.events"
+	echo "--- Lần gửi TRƯỚC khi có Nhật ký đăng ký mới ($prev): cột audit phải là '· (chưa tham gia)' vì lúc đó chưa có queue audit.events"
 	echo "\$ go run ./cmd/verify -scenario pubsub -run $prev"
 	bin/verify -scenario pubsub -run "$prev"
 	echo
-	echo "--- Log khởi động của Game (queue mới tạo):"
-	grep -h "queue riêng" "$RUN/game.out"
+	echo "--- Log khởi động của Nhật ký đăng ký mới (queue mới tạo):"
+	grep -h "queue riêng" "$RUN/audit.out"
 	echo
-	echo "--- Commit thêm Game chỉ thêm đúng file của Game, không đụng file nào của Academic:"
-	game_commit=$(git log --diff-filter=A --format=%h -1 -- cmd/game-sub 2>/dev/null)
-	[ -n "$game_commit" ] && git show --stat --format='%h %s' "$game_commit"
+	echo "--- Commit thêm Nhật ký đăng ký mới chỉ thêm đúng file của Nhật ký đăng ký mới, không đụng file nào của Academic:"
+	audit_commit=$(git log --diff-filter=A --format=%h -1 -- cmd/audit-sub 2>/dev/null)
+	[ -n "$audit_commit" ] && git show --stat --format='%h %s' "$audit_commit"
 } >>"$F" 2>&1
-bin/verify -scenario pubsub -run "$prev" 2>/dev/null | grep -Eq '^  game +0/0 ' || rc=1
+bin/verify -scenario pubsub -run "$prev" 2>/dev/null | grep -Eq '^  audit +0/0 ' || rc=1
 result T6 $rc "Thêm subscriber mới không sửa publisher; nhận sự kiện mới, không nhận sự kiện cũ (lần gửi $run)"
 
 # ---------------------------------------------------------------------------
 title "T10 – Mỗi subscriber nhận theo ĐĂNG KÝ của mình (student.enrolled / student.dropped)"
 F=$EVID/T10-theo-dang-ky.txt
-header "$F" "T10 – Gửi 3 sự kiện đăng ký rồi 2 sự kiện hủy; Game chỉ đăng ký student.enrolled"
+header "$F" "T10 – Gửi 3 sự kiện đăng ký rồi 2 sự kiện hủy; Nhật ký đăng ký mới chỉ đăng ký student.enrolled"
 {
 	echo "--- Binding của exchange academic.events (lấy từ broker):"
 	docker exec "$RABBIT" rabbitmqctl list_bindings -q source_name destination_name routing_key |
@@ -469,20 +469,20 @@ wait_verify pubsub "$run_en" 20 "$F" >/dev/null
 wait_verify pubsub "$run" 20 "$F"
 rc=$?
 sleep 0.5
-bin/verify -scenario pubsub -run "$run" 2>/dev/null | grep -Eq '^  game +0/0 ' || rc=1
+bin/verify -scenario pubsub -run "$run" 2>/dev/null | grep -Eq '^  audit +0/0 ' || rc=1
 bin/verify -scenario pubsub -run "$run" 2>/dev/null | grep -Eq '^  analytics +2/2 ' || rc=1
-grep -q "dropped" "$RUN/game.out" && rc=1
+grep -q "dropped" "$RUN/audit.out" && rc=1
 {
 	echo
-	echo "--- Log của Game không có sự kiện hủy nào (grep 'dropped' phải rỗng):"
-	grep -c "dropped" "$RUN/game.out" || true
+	echo "--- Log của Nhật ký đăng ký mới không có sự kiện hủy nào (grep 'dropped' phải rỗng):"
+	grep -c "dropped" "$RUN/audit.out" || true
 	echo
 	echo "--- Finance nhận sự kiện hủy:"
 	grep -h "hủy nghĩa vụ" "$RUN/finance.out"
 } >>"$F"
-result T10 $rc "student.dropped tới Finance/Notification/Analytics, KHÔNG tới Game (binding student.enrolled) (lần gửi $run)"
+result T10 $rc "student.dropped tới Finance/Notification/Analytics, KHÔNG tới Nhật ký đăng ký mới (binding student.enrolled) (lần gửi $run)"
 
-stop finance notification game analytics
+stop finance notification audit analytics
 cp "$RUN/analytics.out" "$EVID/analytics-thong-ke.txt"
 
 # ---------------------------------------------------------------------------

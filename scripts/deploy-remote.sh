@@ -48,9 +48,11 @@ rmdir .deploy-tmp 2>/dev/null || true
 
 # 3. RabbitMQ (chỉ container của dự án này).
 docker compose up -d --wait
+python3 scripts/migrate-audit.py
 
 # 4. pm2: chỉ khởi động / cập nhật app của dự án này (namespace thht27), KHÔNG `pm2 restart all`.
 pm2 startOrReload deploy/ecosystem.config.js --update-env
+pm2 delete thht27-game >/dev/null 2>&1 || true
 pm2 save >/dev/null
 
 # 5. Kiểm tra sống: thử tới 60 giây.

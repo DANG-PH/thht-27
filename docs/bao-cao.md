@@ -39,7 +39,7 @@ Khi một sinh viên đăng ký (hoặc hủy) học phần trên hệ thống *
 - **Finance** lập (hoặc hủy) khoản học phí theo số tín chỉ;
 - **Notification** gửi thông báo cho sinh viên;
 - **Analytics** cập nhật thống kê theo học phần;
-- **Game** (ứng dụng thêm sau) đưa nhân vật của sinh viên lên bản đồ trường.
+- **Enrollment Audit** (ứng dụng thêm sau) ghi nhận các lượt đăng ký mới (không quản lý trạng thái đăng ký hiện tại).
 
 Nếu Academic gọi trực tiếp từng hệ thống, Academic sẽ phụ thuộc vào **thời điểm hoạt động** (một bên ngừng thì đăng ký lỗi theo), vào **danh sách bên nhận** (thêm bên nhận phải sửa Academic) và **không chia tải được** khi lượng đăng ký tăng đột biến đầu học kỳ.
 
@@ -60,7 +60,7 @@ Dùng **message broker RabbitMQ** làm trung gian; Academic phát sự kiện m�
 | Thể hiện ID sự kiện và nhật ký nhận tin | `event_id` trong body và thuộc tính `message_id`; nhật ký terminal, `logs/*.jsonl`, trang web | Mọi file minh chứng |
 | Cùng một thông điệp chỉ một worker xử lý (khi thành công) | Ack thủ công; `cmd/verify` đối chiếu cả nhật ký lẫn CSDL hóa đơn | T1, T2, T11 |
 | Subscriber nhận sự kiện **theo đăng ký của mình** | Mỗi subscriber bind một mẫu khác nhau: `student.*`, `#`, `student.enrolled` | T10 |
-| Bổ sung subscriber không sửa mã publisher | `cmd/game-sub` thêm ở commit riêng, không đổi file nào của Academic | T6 |
+| Bổ sung subscriber không sửa mã publisher | `cmd/audit-sub` thêm ở commit riêng, không đổi file nào của Academic | T6 |
 | Ít nhất một tình huống lỗi | Worker chết (trước/sau khi xử lý), sai hợp đồng → DLQ, subscriber tắt, broker khởi động lại, broker ngừng hẳn | T2, T3, T5, T8, T11, T12, T13 |
 
 ### 1.3. Phạm vi
@@ -84,7 +84,7 @@ Một **sự kiện** là thông báo rằng một việc *đã xảy ra* ("SV00
 | **Message** | Gói dữ liệu truyền giữa các ứng dụng: phần thân và thuộc tính | JSON sự kiện + `message_id`, `type`, `delivery_mode` |
 | **Message Channel** | Kênh logic thông điệp đi qua; hai bên chỉ biết kênh | Queue `finance.work`, exchange `academic.events`, các queue `*.events` |
 | **Producer / Publisher** | Ứng dụng tạo và gửi thông điệp | Academic |
-| **Consumer / Subscriber** | Ứng dụng nhận và xử lý | Finance Worker, Finance, Notification, Analytics, Game |
+| **Consumer / Subscriber** | Ứng dụng nhận và xử lý | Finance Worker, Finance, Notification, Analytics, Enrollment Audit |
 | **Message Broker** | Phần mềm trung gian nhận, lưu, định tuyến, giao thông điệp | RabbitMQ 4.1 |
 
 ### 2.3. Message Queue (Point-to-Point Channel, Competing Consumers)
@@ -124,7 +124,7 @@ Ví dụ với các binding của demo (quy tắc được kiểm thử trong `i
 
 | Binding key | `student.enrolled` | `student.dropped` | `payment.completed` (giả định) |
 |---|---|---|---|
-| `student.enrolled` (Game) | nhận | – | – |
+| `student.enrolled` (Enrollment Audit) | nhận | – | – |
 | `student.*` (Finance, Notification) | nhận | nhận | – |
 | `#` (Analytics) | nhận | nhận | nhận |
 
@@ -184,7 +184,7 @@ Mỗi cơ chế trong demo ứng với một mẫu tích hợp có tên trong *E
 | Competing Consumers | Nhiều consumer cùng đọc một kênh để chia tải | W1, W2, W3 | T1, T9 |
 | Publish-Subscribe Channel | Mỗi bên đăng ký nhận một bản sao | Exchange topic + queue riêng mỗi ứng dụng | T4 |
 | Durable Subscriber | Subscriber vắng mặt không mất thông điệp | Queue riêng durable của Notification giữ thư khi tắt | T5 |
-| Selective Consumer / Message Filter | Chỉ nhận những thông điệp mình quan tâm | Binding `student.enrolled` của Game, `student.*`, `#` | T10 |
+| Selective Consumer / Message Filter | Chỉ nhận những thông điệp mình quan tâm | Binding `student.enrolled` của Enrollment Audit, `student.*`, `#` | T10 |
 | Guaranteed Delivery | Lưu bền để thông điệp không mất khi hệ thống lỗi | Queue durable, message persistent, publisher confirm | T7, T8 |
 | Invalid Message Channel | Thông điệp không đúng định dạng đưa sang kênh riêng | Sai hợp đồng → `academic.dead-letter` | T3 |
 | Dead Letter Channel | Thông điệp không xử lý được sau khi thử lại đưa sang kênh riêng | Lỗi lặp lại ở lần giao lại → `academic.dead-letter` | – |
@@ -205,9 +205,9 @@ Trong RabbitMQ, *Invalid Message Channel* và *Dead Letter Channel* dùng chung 
 | Academic | Producer: nhận đăng ký (HTTP hoặc dòng lệnh), ghi CSDL + outbox, relay publish | `cmd/academic`, `internal/academic` |
 | Finance Worker W1–W3 | Consumer kịch bản (i): lập hóa đơn vào CSDL Finance, chống trùng | `cmd/finance-worker`, `internal/finance` |
 | Finance, Notification, Analytics | Subscriber kịch bản (ii) | `cmd/finance-sub`, `cmd/notification-sub`, `cmd/analytics-sub` |
-| Game | Subscriber thứ tư, thêm sau, chỉ đăng ký `student.enrolled` | `cmd/game-sub` |
+| Enrollment Audit | Subscriber thứ tư, thêm sau, chỉ đăng ký `student.enrolled` | `cmd/audit-sub` |
 | Verify | Đối chiếu nhật ký và CSDL, kết luận đạt/không đạt | `cmd/verify` |
-| Dashboard API | Dịch vụ chỉ đọc cho web: SSE nhật ký, số liệu queue, binding, outbox | `cmd/dashboard` |
+| Dashboard API | Dịch vụ quan sát và chuyển tiếp thao tác gửi cho web: SSE nhật ký, số liệu queue, binding, outbox | `cmd/dashboard` |
 | Trang web demo | Trình diễn trực quan theo thời gian thực | repo `thht-27-fe` (Next.js) |
 | Kiểm thử tự động | T1–T13 với RabbitMQ thật, lưu minh chứng | `scripts/e2e.sh` |
 
@@ -216,25 +216,25 @@ Ngôn ngữ: **Go 1.25** với `github.com/rabbitmq/amqp091-go` (thư viện AMQ
 ### 3.2. Kiến trúc tổng thể
 
 ```mermaid
-flowchart LR
-    subgraph AC["Academic"]
-      H["HTTP / dòng lệnh"] --> S["Sender"]
-      S -->|"1 transaction"| ADB[("academic.db<br/>registrations + outbox")]
-      ADB --> RL["Relay"]
+flowchart TB
+    subgraph MQ["(i) Chia tải — một queue"]
+      direction LR
+      A["Academic"] --> Q["finance.work"] --> W["Finance Worker<br/>W1 · W2 · W3"]
+      W --> DB[("Finance DB<br/>hóa đơn + chống trùng")]
     end
-    RL -->|"publish + confirm"| X(("default exchange"))
-    RL -->|"publish + confirm"| E{{"academic.events (topic)"}}
-    X --> Q[["finance.work"]]
-    Q --> W1["W1"] & W2["W2"] & W3["W3"]
-    W1 & W2 & W3 --> FDB[("finance.db<br/>invoices + processed_events")]
-    E -->|"student.*"| QF[["finance.events"]] --> F["Finance"]
-    E -->|"student.*"| QN[["notification.events"]] --> N["Notification"]
-    E -->|"#"| QA[["analytics.events"]] --> A["Analytics"]
-    E -->|"student.enrolled"| QG[["game.events"]] --> G["Game"]
-    Q & QF & QN & QA & QG -.->|"nack, requeue=false"| D{{"academic.dlx"}} -.-> DQ[["academic.dead-letter"]]
+    subgraph PS["(ii) Phát bản sao — mỗi ứng dụng một queue"]
+      direction LR
+      A2["Academic"] --> E["academic.events<br/>topic exchange"]
+      E --> F["finance.events<br/>Finance"]
+      E --> N["notification.events<br/>Notification"]
+      E --> AN["analytics.events<br/>Analytics"]
+      E --> AU["audit.events<br/>Enrollment Audit — thêm sau"]
+    end
 ```
 
-Mỗi ứng dụng có **CSDL riêng** (Academic: lượt đăng ký + outbox; Finance: hóa đơn), không ứng dụng nào đọc CSDL của ứng dụng khác – chúng chỉ nói chuyện qua RabbitMQ.
+Hai kịch bản có topology độc lập. Luồng outbox, xác nhận publish và transaction chống trùng được trình bày riêng ở mục 3.7.
+
+Academic và Finance Worker có **CSDL nghiệp vụ riêng**; các service nghiệp vụ trao đổi qua RabbitMQ. Dashboard là công cụ quan sát, đọc CSDL Academic/Finance ở chế độ chỉ đọc để đối chiếu; không dùng truy cập này để điều phối nghiệp vụ.
 
 ### 3.3. Kịch bản (i) – Message Queue
 
@@ -255,7 +255,7 @@ flowchart LR
     E -->|"student.*"| QF[["finance.events"]] --> F["Finance: lập / hủy hóa đơn"]
     E -->|"student.*"| QN[["notification.events"]] --> N["Notification: thông báo"]
     E -->|"#"| QA[["analytics.events"]] --> AN["Analytics: thống kê"]
-    E -->|"student.enrolled"| QG[["game.events"]] --> G["Game: bản đồ (thêm sau)"]
+    E -->|"student.enrolled"| QG[["audit.events"]] --> G["Audit: nhật ký đăng ký mới (thêm sau)"]
 ```
 
 **Subscriber tự khai báo** queue và binding của mình (`internal/infra/rabbitmq.DeclareSubscription`), nên Academic không giữ danh sách bên nhận.
@@ -268,7 +268,7 @@ flowchart LR
 | `academic.events` | Exchange topic | durable | – | Academic và mọi subscriber |
 | `finance.events`, `notification.events` | Queue | durable, có DLX | bind `student.*` | Chính subscriber đó |
 | `analytics.events` | Queue | durable, có DLX | bind `#` | Analytics |
-| `game.events` | Queue | durable, có DLX | bind `student.enrolled` | Game |
+| `audit.events` | Queue | durable, có DLX | bind `student.enrolled` | Enrollment Audit |
 | `academic.dlx` / `academic.dead-letter` | Exchange fanout / Queue | durable | dlx → dead-letter | Mọi bên (qua thư viện chung) |
 
 Khai báo trong RabbitMQ là *idempotent*; mọi khai báo đi qua `internal/infra/rabbitmq` để tham số luôn giống nhau (khác nhau sẽ gặp `PRECONDITION_FAILED`).
@@ -401,7 +401,7 @@ flowchart LR
     B["Trình duyệt (Next.js – VPS hoặc Vercel)"] -->|"GET /api/stream (SSE)"| NG["nginx (HTTPS)"]
     B -->|"POST /api/send"| NG
     B -->|"GET /api/dead-letters"| NG
-    NG --> D["Dashboard API (Go, chỉ đọc)"]
+    NG --> D["Dashboard API (Go)"]
     D -->|"POST /api/enroll"| A["Academic"]
     D -->|"đọc phần mới (như tail -f)"| L["logs/*.jsonl"]
     D -->|"mỗi giây: queues, bindings"| M["RabbitMQ Management API"]
@@ -412,11 +412,11 @@ flowchart LR
 | Quyết định | Lý do |
 |---|---|
 | Trình duyệt **không** kết nối RabbitMQ | AMQP không dành cho trình duyệt; không để lộ tài khoản broker |
-| Dashboard **chỉ đọc** nhật ký và Management API | Không phải sửa service nào để có giao diện; web và `verify` dùng chung dữ liệu |
+| Dashboard đọc nhật ký, CSDL ở chế độ chỉ đọc và Management API; `/api/send` chuyển tiếp sang Academic | Không phải sửa service nào để có giao diện; web và `verify` dùng chung dữ liệu |
 | Server-Sent Events | Dữ liệu một chiều; trình duyệt tự kết nối lại |
 | Dashboard có CORS, nginx chuyển `/api/*` thẳng tới Dashboard | Bản web deploy trên Vercel dùng chung API qua domain |
 
-Trang web có 4 trang, đọc theo thứ tự: **Giới thiệu** (trang mô phỏng gì, vì sao cần RabbitMQ, hai cách chuyển thông điệp); **Message Queue** và **Publish/Subscribe**, mỗi trang một cách chuyển tin, xếp theo đúng thứ tự xảy ra: bên trái là khung Phòng đào tạo để bấm Đăng ký / Hủy hoặc gửi nhiều lượt, bên phải là **sơ đồ luồng** và khung **"Vừa xảy ra"**, bên dưới là dữ liệu của các hệ thống nhận (hóa đơn của Finance; thông báo, thống kê, Game) và các tình huống lỗi có thể thử; **Bằng chứng**: chọn cách chuyển tin rồi xem bốn tab – *Kiểm tra yêu cầu* (mỗi yêu cầu của đề một dòng, kết luận ĐẠT / chưa đạt / đang chạy / chưa thử, mã T1–T10 trùng với bảng ở mục 5.2), *Cấu hình RabbitMQ* (queue, số chương trình đang đọc, binding – đọc thẳng từ broker), *Hộp lỗi* (nội dung các tin trong `academic.dead-letter` kèm queue đã từ chối và lý do) và *Nhật ký* (dòng log gốc). Trên sơ đồ, phần nằm trong RabbitMQ có khung bao riêng và ba cột được ghi rõ "Bên gửi · RabbitMQ · Bên nhận"; mỗi bản ghi nhật ký mới tạo một hình chạy đúng đường thông điệp. Mỗi hàng đợi hiện binding, số bên nhận đang kết nối và một dãy ô: **ô đặc là tin đang chờ**, **ô viền là tin đã giao cho bên nhận nhưng chưa ack**. Số liệu này lấy từ Management API; RabbitMQ mặc định chỉ lấy mẫu 5 giây một lần nên hàng đợi đã rút hết trước khi trang kịp hiện, vì vậy `rabbitmq/demo.conf` đặt lấy mẫu mỗi 1 giây (đo được: gửi một tin thì 1,3 giây sau Management API thấy, thay vì 4,2 giây). Trên VPS mỗi worker giả lập 2 giây cho một tin, nên khi gửi 12 lượt sẽ thấy 9 tin xếp hàng trong `finance.work` trong lúc cả 3 worker đều bận. Khung "Vừa xảy ra" liệt kê các bước của lần gửi gần nhất (Academic lưu → RabbitMQ xác nhận → bao nhiêu tin phải xếp hàng → hệ thống nào nhận, hệ thống nào không nhận và vì sao, có giao lại hay chặn trùng không), nội dung suy ra từ nhật ký. Giao diện **cố định đen trắng**: trạng thái thể hiện bằng hình và chữ thay cho màu (● đăng ký, ○ hủy, ■ được giao lại, ✕ bị từ chối; ô đặc = chờ, ô viền = đang xử lý; ✓ nền đen = đạt), nên vẫn đọc được khi in đen trắng hay chiếu máy chiếu kém; có chế độ trình chiếu (chữ to) và bản điện thoại.
+Trang web có 4 trang, đọc theo thứ tự: **Giới thiệu** (trang mô phỏng gì, vì sao cần RabbitMQ, hai cách chuyển thông điệp); **Message Queue** và **Publish/Subscribe**, mỗi trang một cách chuyển tin, xếp theo đúng thứ tự xảy ra: bên trái là khung Phòng đào tạo để bấm Đăng ký / Hủy hoặc gửi nhiều lượt, bên phải là **sơ đồ luồng** và khung **"Vừa xảy ra"**, bên dưới là dữ liệu của các hệ thống nhận (hóa đơn của Finance; thông báo, thống kê, Enrollment Audit) và các tình huống lỗi có thể thử; **Bằng chứng**: chọn cách chuyển tin rồi xem bốn tab – *Kiểm tra yêu cầu* (mỗi yêu cầu của đề một dòng, kết luận ĐẠT / chưa đạt / đang chạy / chưa thử, mã T1–T10 trùng với bảng ở mục 5.2), *Cấu hình RabbitMQ* (queue, số chương trình đang đọc, binding – đọc thẳng từ broker), *Hộp lỗi* (nội dung các tin trong `academic.dead-letter` kèm queue đã từ chối và lý do) và *Nhật ký* (dòng log gốc). Trên sơ đồ, phần nằm trong RabbitMQ có khung bao riêng và ba cột được ghi rõ "Bên gửi · RabbitMQ · Bên nhận"; mỗi bản ghi nhật ký mới tạo một hình chạy đúng đường thông điệp. Mỗi hàng đợi hiện binding, số bên nhận đang kết nối và một dãy ô: **ô đặc là tin đang chờ**, **ô viền là tin đã giao cho bên nhận nhưng chưa ack**. Số liệu này lấy từ Management API; RabbitMQ mặc định chỉ lấy mẫu 5 giây một lần nên hàng đợi đã rút hết trước khi trang kịp hiện, vì vậy `rabbitmq/demo.conf` đặt lấy mẫu mỗi 1 giây (đo được: gửi một tin thì 1,3 giây sau Management API thấy, thay vì 4,2 giây). Trên VPS mỗi worker giả lập 2 giây cho một tin, nên khi gửi 12 lượt sẽ thấy 9 tin xếp hàng trong `finance.work` trong lúc cả 3 worker đều bận. Khung "Vừa xảy ra" liệt kê các bước của lần gửi gần nhất (Academic lưu → RabbitMQ xác nhận → bao nhiêu tin phải xếp hàng → hệ thống nào nhận, hệ thống nào không nhận và vì sao, có giao lại hay chặn trùng không), nội dung suy ra từ nhật ký. Giao diện **cố định đen trắng**: trạng thái thể hiện bằng hình và chữ thay cho màu (● đăng ký, ○ hủy, ■ được giao lại, ✕ bị từ chối; ô đặc = chờ, ô viền = đang xử lý; ✓ nền đen = đạt), nên vẫn đọc được khi in đen trắng hay chiếu máy chiếu kém; có chế độ trình chiếu (chữ to) và bản điện thoại.
 
 ---
 
@@ -454,9 +454,11 @@ Yêu cầu: Docker, Go ≥ 1.25, Node.js ≥ 20.9. Chạy lại từ đầu: `sc
 | `cmd/verify` | Worker chết vẫn tính một lần; xử lý hai lần / thiếu → không đạt; đối chiếu theo binding (không đăng ký, tham gia sau, nhận sai đăng ký); CSDL có hóa đơn trùng → không đạt dù nhật ký đúng |
 | `cmd/dashboard` | Chỉ đọc dòng log đã ghi trọn; tự đọc lại khi thư mục log bị xóa; giới hạn tần suất gửi; xem hộp lỗi bằng cách đọc rồi trả lại queue, đọc đúng header `x-death` |
 
-### 5.2. Ma trận yêu cầu – kiểm thử tích hợp
+### 5.2. Ma trận yêu cầu – kiểm thử tích hợp (bản lịch sử)
 
-Chạy bằng `scripts/e2e.sh` với **RabbitMQ 4.1.8 thật trên VPS**, ngày 30/11/2026; **14/14 ca đạt** ([summary.txt](evidence/summary.txt)).
+Tên Game trong bảng và các log liên kết là tên subscriber tại thời điểm chạy. Bản hiện tại thay bằng Enrollment Audit; chưa dùng kết quả cũ để khẳng định E2E của bản mới.
+
+Chạy bằng `scripts/e2e.sh` với **RabbitMQ 4.1.8 thật trên VPS**, ngày 30/11/2026; **14/14 ca đạt ở bản chạy ngày 30/11/2026** ([summary.txt](evidence/summary.txt)).
 
 | Mã | Yêu cầu | Các bước | Kết quả thực tế |
 |---|---|---|---|
@@ -475,7 +477,7 @@ Chạy bằng `scripts/e2e.sh` với **RabbitMQ 4.1.8 thật trên VPS**, ngày 
 | T6 | Thêm subscriber không sửa publisher | Chạy thêm Game; gửi 3 | **ĐẠT** – 4 subscriber 3/3; lần gửi trước đó: cột Game "· (chưa tham gia)". [T6](evidence/T6-them-subscriber.txt) |
 | T10 | Nhận **theo đăng ký của mình** | 3 đăng ký rồi 2 hủy | **ĐẠT** – sự kiện hủy tới Finance, Notification, Analytics (2/2) nhưng **không tới Game** (0/0, binding `student.enrolled`); log Game không có sự kiện hủy nào. [T10](evidence/T10-theo-dang-ky.txt) |
 
-### 5.3. Ảnh trang web khi chạy thật
+### 5.3. Ảnh trang web khi chạy thật — bản lịch sử
 
 Chụp trên VPS ngày 04/12/2026, chạy liền một lượt từ dữ liệu trống: các bước dưới đây nối tiếp nhau, nên trang Bằng chứng ở cuối tổng hợp lại toàn bộ.
 
@@ -511,6 +513,9 @@ Chụp trên VPS ngày 04/12/2026, chạy liền một lượt từ dữ liệu 
 
 ![Hộp lỗi](images/web-hop-loi.png)
 
+
+**Phạm vi minh chứng:** các ảnh trên được chụp trước khi thay Game bằng Enrollment Audit. Giữ nguyên ảnh và tên service để không làm sai nguồn chứng cứ. Bản hiện tại dùng `audit.events`; cần chạy lại T6/T10 và chụp ảnh mới trước khi nộp.
+
 ---
 
 ## 6. Nhận xét và thảo luận
@@ -540,9 +545,9 @@ Sự kiện `011` được gửi sau `010` nhưng xong trước. Nếu nghiệp 
 
 ### 6.4. Lọc theo đăng ký và subscriber tham gia muộn
 
-Ở T10, cùng một exchange nhưng mỗi subscriber nhận một tập sự kiện khác nhau: Analytics (`#`) nhận tất cả, Finance/Notification (`student.*`) nhận đăng ký và hủy, Game (`student.enrolled`) chỉ nhận đăng ký. Academic không biết và không cần biết điều này.
+Ở T10, cùng một exchange nhưng mỗi subscriber nhận một tập sự kiện khác nhau: Analytics (`#`) nhận tất cả, Finance/Notification (`student.*`) nhận đăng ký và hủy, Enrollment Audit (`student.enrolled`) chỉ nhận đăng ký. Academic không biết và không cần biết điều này.
 
-Exchange không lưu thông điệp: nó chỉ chép vào các queue **đang tồn tại** lúc publish. Ở T6, Game nhận đủ sự kiện gửi sau khi nó chạy nhưng không có bản sao của lần gửi trước. Ngược lại, subscriber đã có queue mà tạm ngừng thì không mất gì (T5). Muốn subscriber mới đọc lại lịch sử thì phải dùng nền tảng lưu log như Kafka hoặc RabbitMQ Streams.
+Exchange không lưu thông điệp: nó chỉ chép vào các queue **đang tồn tại** lúc publish. Ở T6, Enrollment Audit nhận đủ sự kiện gửi sau khi nó chạy nhưng không có bản sao của lần gửi trước. Ngược lại, subscriber đã có queue mà tạm ngừng thì không mất gì (T5). Muốn subscriber mới đọc lại lịch sử thì phải dùng nền tảng lưu log như Kafka hoặc RabbitMQ Streams.
 
 ### 6.5. Chia tải
 
@@ -615,3 +620,14 @@ Mỗi thành viên có tài liệu học riêng để hiểu toàn bộ luồng,
 6. C. Richardson, *Pattern: Transactional outbox*. <https://microservices.io/patterns/data/transactional-outbox.html>
 7. RabbitMQ, *amqp091-go – Go client for AMQP 0-9-1*. <https://github.com/rabbitmq/amqp091-go>
 8. Tài liệu bài giảng học phần Nhập môn Tích hợp hệ thống.
+
+## Phụ lục: đối chiếu theo lần thử (bản cập nhật)
+
+- Trang demo giữ một `run_id` đã chọn, kể cả khi trình duyệt khác gửi sự kiện; có tạm dừng hiển thị và xuất bằng chứng JSON.
+- Ba mốc riêng: Academic tiếp nhận (outbox) → RabbitMQ xác nhận publish → consumer xử lý/ack. HTTP 202 không có nghĩa bên nhận đã xử lý.
+- `GET /api/runs?scenario=work|pubsub&run=<id>` đọc danh sách sự kiện từ CSDL Academic ở chế độ chỉ đọc; kịch bản work đối chiếu số hóa đơn thật trong CSDL Finance. Endpoint trả kèm nhật ký đầy đủ của lần thử, không chỉ cửa sổ 3.000 bản ghi SSE.
+- Thiếu dữ liệu hoặc không đọc được Finance thì hiển thị chờ xác minh, không báo ĐẠT. Pub/Sub luôn yêu cầu Finance, Notification, Analytics; phát hiện nhận sai binding và xử lý thành công lặp.
+- Subscriber bổ sung là **Enrollment Audit** (`cmd/audit-sub`, `audit.events`, binding `student.enrolled`): chỉ ghi nhận đăng ký mới, không phải sổ theo dõi trạng thái hiện tại. Hủy không tạo dòng mới.
+- Dữ liệu Ready/Unacked/Consumers là số liệu toàn hệ thống; bảng kết quả và log được lọc theo lần thử.
+- Các bảng nghiệp vụ Pub/Sub là trình chiếu hoạt động từ log; Finance subscriber ghi nhận nghĩa vụ học phí qua log, chưa phải ứng dụng kế toán hoàn chỉnh.
+- Minh chứng T1–T13 hiện có thuộc bản lịch sử. Không đổi tên service bên trong log cũ; chạy lại script với RabbitMQ thật trước buổi bảo vệ để tạo bằng chứng cho bản mới.

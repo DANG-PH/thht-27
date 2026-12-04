@@ -3,7 +3,7 @@
 Academic phát sự kiện `student.enrolled` / `student.dropped` qua **RabbitMQ** theo **hai kịch bản độc lập**:
 
 - **(i) Message Queue:** một queue `finance.work`, ba Finance Worker cùng đọc để chia tải – mỗi thông điệp tới **đúng một** worker.
-- **(ii) Publish/Subscribe:** exchange topic `academic.events`; Finance, Notification, Analytics và Game (thêm sau) mỗi bên một queue riêng, **nhận theo đăng ký của mình** (`student.*`, `#`, `student.enrolled`).
+- **(ii) Publish/Subscribe:** exchange topic `academic.events`; Finance, Notification, Analytics và Enrollment Audit (thêm sau) mỗi bên một queue riêng, **nhận theo đăng ký của mình** (`student.*`, `#`, `student.enrolled`).
 
 Thêm các cơ chế độ tin cậy, mỗi cơ chế có ca kiểm thử chạy thật: ack thủ công + giao lại, dead-letter queue, **idempotent consumer** (chống lập trùng hóa đơn), **Transactional Outbox** (RabbitMQ ngừng vẫn nhận đăng ký), tự kết nối lại.
 
@@ -28,8 +28,8 @@ Mọi dữ liệu trong `data/enrollments.csv` là **dữ liệu giả lập**.
 | (ii) Pub/Sub tới Finance, Notification, Analytics, mỗi bên queue riêng | Exchange topic `academic.events`; mỗi subscriber tự tạo queue `<tên>.events` và tự bind | [T4](docs/evidence/T4-pubsub.txt), [T5](docs/evidence/T5-subscriber-tam-tat.txt) |
 | ID sự kiện và nhật ký nhận tin | `event_id` trong body + thuộc tính `message_id`; log terminal, `logs/*.jsonl`, trang web | Mọi file minh chứng |
 | Một thông điệp chỉ một worker xử lý (khi thành công) | Ack thủ công; `cmd/verify` đối chiếu nhật ký **và** CSDL hóa đơn | [T1](docs/evidence/T1-chia-tai.txt), [T2](docs/evidence/T2-worker-chet.txt), [T11b](docs/evidence/T11b-xu-ly-lap-idempotent.txt) |
-| Subscriber nhận sự kiện **theo đăng ký của mình** | Binding khác nhau; `student.dropped` không tới Game | [T10](docs/evidence/T10-theo-dang-ky.txt) |
-| Thêm subscriber không sửa publisher | `cmd/game-sub` thêm sau, chỉ tự khai báo queue và binding | [T6](docs/evidence/T6-them-subscriber.txt) |
+| Subscriber nhận sự kiện **theo đăng ký của mình** | Binding khác nhau; `student.dropped` không tới Enrollment Audit | [T10](docs/evidence/T10-theo-dang-ky.txt) |
+| Thêm subscriber không sửa publisher | `cmd/audit-sub` thêm sau, chỉ tự khai báo queue và binding | [T6](docs/evidence/T6-them-subscriber.txt) |
 | Ít nhất một tình huống lỗi | Worker chết trước/sau khi xử lý, sai hợp đồng → DLQ, subscriber tắt, broker khởi động lại, broker ngừng hẳn | T2, T3, T5, T8, T11, T12, T13 |
 
 ## Kiến trúc
@@ -46,11 +46,11 @@ Mọi dữ liệu trong `data/enrollments.csv` là **dữ liệu giả lập**.
         (ii) exchange academic.events (topic) ─ student.*        ─► finance.events      ─► Finance
                                               ─ student.*        ─► notification.events ─► Notification
                                               ─ #                ─► analytics.events    ─► Analytics
-                                              ─ student.enrolled ─► game.events         ─► Game (thêm sau)
+                                              ─ student.enrolled ─► audit.events         ─► Enrollment Audit (thêm sau)
 
         Thông điệp bị từ chối ──► exchange academic.dlx (fanout) ──► queue academic.dead-letter
 
- Trình duyệt ──HTTPS──► nginx ──► Next.js (giao diện)   và   /api/* ──► Dashboard API (Go, chỉ đọc)
+ Trình duyệt ──HTTPS──► nginx ──► Next.js (giao diện)   và   /api/* ──► Dashboard API (Go)
                                                                       ├─ đọc logs/*.jsonl
                                                                       ├─ RabbitMQ Management API (queue, binding)
                                                                       └─ Academic (outbox, chuyển tiếp lệnh gửi)
@@ -88,7 +88,7 @@ cmd/finance-worker        Consumer kịch bản (i); cờ -crash-on, -crash-afte
 cmd/finance-sub           Subscriber (ii), binding student.* – MẪU để viết subscriber mới
 cmd/notification-sub      Subscriber (ii), binding student.*
 cmd/analytics-sub         Subscriber (ii), binding #
-cmd/game-sub              Subscriber thứ tư, thêm sau, binding student.enrolled
+cmd/audit-sub              Subscriber thứ tư, thêm sau, binding student.enrolled
 cmd/verify                Đối chiếu nhật ký + CSDL, kết luận đạt/không đạt
 cmd/dashboard             API chỉ đọc cho web: SSE, số liệu queue, binding, outbox, xem hộp lỗi
 internal/config           Cấu hình (biến môi trường / .env), fail fast
@@ -136,7 +136,7 @@ cd ../thht-27-fe && npm run dev    # giao diện: http://localhost:3000 (tự n�
 | Chia tải | Trang Message Queue, bấm "Gửi 12 lượt" | Ô đặc (tin chờ) và ô viền (đang xử lý) trong `finance.work`; mỗi hóa đơn ghi worker nào lập |
 | Worker chết khi chưa ack | Trang Message Queue, "Gửi 12 lượt", ngay sau đó `scripts/stop.sh -9 W1` | "Vừa xảy ra" ghi tin được giao lại (■); Bằng chứng → Kiểm tra yêu cầu: T2 ĐẠT, ô của W1 bị gạch |
 | Bản sao cho mọi subscriber | Trang Publish/Subscribe, "Gửi 6 lượt" | Mỗi tin thành 4 bản sao; hóa đơn, hộp thư, thống kê, bản đồ cùng cập nhật |
-| **Nhận theo đăng ký** | Trang Publish/Subscribe, bấm "Hủy" một học phần | Tin hủy (○) tới Finance, Notification, Analytics – **không tới Game**; Bằng chứng → Cấu hình RabbitMQ |
+| **Nhận theo đăng ký** | Trang Publish/Subscribe, bấm "Hủy" một học phần | Tin hủy (○) tới Finance, Notification, Analytics – **không tới Enrollment Audit**; Bằng chứng → Cấu hình RabbitMQ |
 | Subscriber tạm tắt | `scripts/stop.sh notification`, rồi gửi | Ô Notification "đang tắt", ô đặc trong `notification.events` tăng; `scripts/start-all.sh` → nhận đủ |
 | Thông điệp sai hợp đồng | Bấm "Gửi tin lỗi" | ✕ vào `academic.dead-letter`; Bằng chứng → Hộp lỗi: nội dung tin, queue đã từ chối, lý do |
 | **RabbitMQ ngừng hẳn** | `docker compose stop rabbitmq`, bấm Đăng ký, rồi `docker compose start rabbitmq` | Đăng ký vẫn được nhận; ô Academic "outbox: N chờ gửi bù" rồi về 0; worker tự kết nối lại |
@@ -155,9 +155,9 @@ go run ./cmd/verify -scenario work
 go run ./cmd/finance-sub
 go run ./cmd/notification-sub
 go run ./cmd/analytics-sub
-go run ./cmd/game-sub
+go run ./cmd/audit-sub
 go run ./cmd/academic -mode pubsub -n 5
-go run ./cmd/academic -mode pubsub -type dropped -n 2   # sự kiện hủy: Game không nhận
+go run ./cmd/academic -mode pubsub -type dropped -n 2   # sự kiện hủy: Enrollment Audit không nhận
 go run ./cmd/verify -scenario pubsub
 ```
 
@@ -235,3 +235,11 @@ Không sửa Academic. Ack, nack, prefetch, dead-letter, kết nối lại và g
 ## Công cụ hỗ trợ
 
 Mã nguồn, kiểm thử và bản nháp tài liệu được tạo với sự hỗ trợ của Claude Code (Anthropic). Nhóm tự chạy kiểm thử, đọc hiểu và chỉnh sửa toàn bộ mã nộp.
+
+## Đối chiếu đáng tin cậy theo từng lần thử
+
+Frontend giữ lần thử do người dùng chọn; HTTP 202 chỉ xác nhận Academic đã lưu vào outbox. Sơ đồ tách tiếp nhận, publisher confirm và xử lý/ack. `GET /api/runs?scenario=work|pubsub&run=<id>` đọc manifest từ Academic và số hóa đơn thật từ Finance bằng kết nối SQLite chỉ đọc, kèm log đầy đủ của lần thử. Không có dữ liệu đối chiếu thì không kết luận ĐẠT.
+
+Subscriber thứ tư là **Enrollment Audit**: ghi nhật ký đăng ký mới, binding `student.enrolled`; sự kiện hủy không thuộc phạm vi này. Chạy `scripts/start-all.sh --core-only` để chỉ khởi động ba subscriber gốc, sau đó `bin/audit-sub` để trình diễn mở rộng. Dùng queue chưa tồn tại mới chứng minh thêm subscription; bật lại queue cũ là thử nhận bù.
+
+Các minh chứng và ảnh ngày 30/11–04/12 trong `docs/evidence/` / `docs/images/` thuộc bản lịch sử sử dụng Game. Giữ nguyên chứng cứ đó; `scripts/e2e.sh` bản hiện tại chạy với Enrollment Audit để tạo bộ minh chứng mới. Bộ kiểm thử FE: `npm test` ở repo frontend.

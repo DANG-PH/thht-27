@@ -331,11 +331,11 @@ func eventType(req Request) (string, error) {
 	}
 }
 
-// newRunID tạo mã 4 ký tự hex cho mỗi lần gửi, ghép vào event ID: ev-<run>-<số thứ tự>.
+// newRunID tạo mã 16 ký tự hex cho mỗi lần gửi, ghép vào event ID: ev-<run>-<số thứ tự>.
 func newRunID() string {
-	b := make([]byte, 2)
+	b := make([]byte, 8)
 	if _, err := rand.Read(b); err != nil {
-		return strconv.FormatInt(time.Now().Unix()%0xffff, 16)
+		return strconv.FormatInt(time.Now().UnixNano(), 16)
 	}
 	return hex.EncodeToString(b)
 }

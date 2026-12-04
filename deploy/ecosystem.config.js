@@ -75,7 +75,7 @@ module.exports = {
     goApp("finance", "finance-sub"),
     goApp("notification", "notification-sub"),
     goApp("analytics", "analytics-sub"),
-    goApp("game", "game-sub"),
+    goApp("audit", "audit-sub"),
     {
       name: "thht27-web",
       namespace: "thht27",

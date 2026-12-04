@@ -108,7 +108,7 @@ type batch struct {
 //   - byEvent: mọi dòng phía bên nhận (received, processed, duplicate…) theo từng event ID.
 func selectBatch(recs []evidence.Record, scenario, run string) (*batch, error) {
 	isPublished := func(r evidence.Record) bool {
-		return r.Service == "academic" && r.Scenario == scenario && r.Status == evidence.Published
+		return r.Service == "academic" && r.Scenario == scenario && (r.Status == evidence.Published || r.Status == evidence.Queued)
 	}
 	if run == "" {
 		var latest *evidence.Record
@@ -124,17 +124,30 @@ func selectBatch(recs []evidence.Record, scenario, run string) (*batch, error) {
 	}
 
 	b := &batch{run: run, byEvent: map[string][]evidence.Record{}}
+	source := map[string]evidence.Record{}
+	var ids []string
 	for _, r := range recs {
 		if r.Scenario != scenario || runOf(r.EventID) != run {
 			continue
 		}
-		switch {
-		case isPublished(r) && r.Note == evidence.NoteMalformed:
-			b.malformed = append(b.malformed, r.EventID)
-		case isPublished(r):
-			b.normal = append(b.normal, r)
-		case r.Service != "academic":
+		if isPublished(r) {
+			old, exists := source[r.EventID]
+			if !exists {
+				ids = append(ids, r.EventID)
+			}
+			if !exists || old.Status != evidence.Published {
+				source[r.EventID] = r
+			}
+		} else if r.Service != "academic" {
 			b.byEvent[r.EventID] = append(b.byEvent[r.EventID], r)
+		}
+	}
+	for _, id := range ids {
+		rec := source[id]
+		if rec.Note == evidence.NoteMalformed {
+			b.malformed = append(b.malformed, id)
+		} else {
+			b.normal = append(b.normal, rec)
 		}
 	}
 	if len(b.normal)+len(b.malformed) == 0 {
@@ -282,7 +295,12 @@ func reportWork(w io.Writer, recs []evidence.Record, run string, invoices invoic
 
 	// ĐẠT khi cả nhật ký lẫn CSDL đều đúng. Trường hợp "nhật ký đúng, CSDL sai" được giải thích riêng
 	// vì đó chính là lỗi T11a muốn trình diễn.
-	ok := len(missing) == 0 && len(dup) == 0 && len(dbBad) == 0
+	ok := len(b.normal) > 0 && len(missing) == 0 && len(dup) == 0 && len(dbBad) == 0
+	for _, p := range b.normal {
+		if p.Status != evidence.Published {
+			ok = false
+		}
+	}
 	switch {
 	case ok:
 		fmt.Fprintln(w, "\nKẾT LUẬN: ĐẠT – mỗi thông điệp được xử lý thành công đúng một lần.")
@@ -336,9 +354,18 @@ func reportPubSub(w io.Writer, recs []evidence.Record, run string) (bool, error)
 
 	// Danh sách subscriber = mọi ứng dụng từng ghi log ở kịch bản (ii), kể cả ở lần gửi khác.
 	// Nhờ vậy subscriber đang tắt hoặc mới thêm vẫn có cột riêng.
+	// Game was retired when Audit was introduced. Historical runs before that
+	// cutover still retain their original subscriber obligations.
+	var auditStart time.Time
+	for _, r := range recs {
+		if r.Scenario == evidence.ScenarioPubSub && r.Service == "audit" && r.Status == evidence.Subscribed && (auditStart.IsZero() || r.Time.Before(auditStart)) {
+			auditStart = r.Time
+		}
+	}
+	retiredGame := len(b.normal) > 0 && !auditStart.IsZero() && !b.normal[0].Time.Before(auditStart)
 	subsInfo := map[string]*subscription{}
 	for _, r := range recs {
-		if r.Scenario != evidence.ScenarioPubSub || r.Service == "academic" {
+		if r.Scenario != evidence.ScenarioPubSub || r.Service == "academic" || retiredGame && r.Service == "game" {
 			continue
 		}
 		if subsInfo[r.Service] == nil {
@@ -363,16 +390,22 @@ func reportPubSub(w io.Writer, recs []evidence.Record, run string) (bool, error)
 	// expected[s]: số sự kiện subscriber s lẽ ra phải nhận · got[s]: số đã xử lý đúng một lần
 	// unexpected: những lần nhận sự kiện không đăng ký (không bao giờ được có).
 	expected, got := map[string]int{}, map[string]int{}
+	repeated := false
+	requiredReady := true
 	var unexpected []string
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(tw, "EVENT ID\tLOẠI\t%s\n", strings.Join(subs, "\t"))
 	for _, p := range b.normal {
 		processed := map[string]int{}
 		received := map[string]bool{}
+		skipped := map[string]bool{}
 		for _, r := range b.byEvent[p.EventID] {
 			received[r.Service] = true
-			if r.Status == evidence.Processed || r.Status == evidence.Duplicate {
+			if r.Status == evidence.Processed {
 				processed[r.Service]++
+			}
+			if r.Status == evidence.Duplicate {
+				skipped[r.Service] = true
 			}
 		}
 		evType := p.EventType
@@ -384,6 +417,9 @@ func reportPubSub(w io.Writer, recs []evidence.Record, run string) (bool, error)
 		for i, s := range subs {
 			binding, joined := subsInfo[s].at(p.Time)
 			want := joined && rabbitmq.TopicMatch(binding, evType)
+			if evType == event.TypeStudentEnrolled && (s == "finance" || s == "notification" || s == "analytics") && !want {
+				requiredReady = false
+			}
 			if want {
 				expected[s]++
 			}
@@ -395,12 +431,12 @@ func reportPubSub(w io.Writer, recs []evidence.Record, run string) (bool, error)
 				cells[i] = "· (chưa tham gia)"
 			case !want:
 				cells[i] = "– (không đăng ký)"
-			case processed[s] == 1:
+			case processed[s] == 1 || processed[s] == 0 && skipped[s]:
 				cells[i] = "✓"
 				got[s]++
 			case processed[s] > 1:
-				cells[i] = fmt.Sprintf("✓×%d", processed[s])
-				got[s]++
+				cells[i] = fmt.Sprintf("✗×%d", processed[s])
+				repeated = true
 			case received[s]:
 				cells[i] = "… (nhận, chưa xong)"
 			default:
@@ -412,7 +448,18 @@ func reportPubSub(w io.Writer, recs []evidence.Record, run string) (bool, error)
 	tw.Flush()
 
 	fmt.Fprintln(w, "\nMỗi subscriber đã xử lý / số sự kiện khớp đăng ký của nó:")
-	ok := len(unexpected) == 0
+	ok := len(b.normal) > 0 && len(unexpected) == 0 && !repeated && requiredReady
+	for _, p := range b.normal {
+		if p.Status != evidence.Published {
+			ok = false
+		}
+	}
+	for _, required := range []string{"finance", "notification", "analytics"} {
+		if subsInfo[required] == nil {
+			ok = false
+			fmt.Fprintf(w, "Thiếu subscriber bắt buộc: %s\n", required)
+		}
+	}
 	for _, s := range subs {
 		binding, _ := subsInfo[s].at(time.Now())
 		fmt.Fprintf(w, "  %-14s %d/%d   (binding %q)\n", s, got[s], expected[s], binding)

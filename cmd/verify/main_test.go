@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"io"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -135,23 +136,30 @@ func publishedType(sec int, id, typ string) evidence.Record {
 	return r
 }
 
-// Game chỉ đăng ký student.enrolled: không nhận sự kiện hủy là ĐÚNG, không phải thiếu.
+// Audit chỉ đăng ký student.enrolled: không nhận sự kiện hủy là ĐÚNG, không phải thiếu.
 func TestPubSubRespectsBindings(t *testing.T) {
 	recs := []evidence.Record{
 		subscribed(0, "finance", "student.*", true),
-		subscribed(0, "game", "student.enrolled", true),
+		subscribed(0, "audit", "student.enrolled", true),
 		publishedType(1, "ev-dddd-001", "student.enrolled"),
 		publishedType(1, "ev-dddd-002", "student.dropped"),
 		rec(2, "finance", "finance", pubsub, "ev-dddd-001", evidence.Processed, false),
 		rec(2, "finance", "finance", pubsub, "ev-dddd-002", evidence.Processed, false),
-		rec(2, "game", "game", pubsub, "ev-dddd-001", evidence.Processed, false),
+		rec(2, "audit", "audit", pubsub, "ev-dddd-001", evidence.Processed, false),
 	}
+	for _, service := range []string{"notification", "analytics"} {
+		recs = append(recs, subscribed(0, service, "student.*", true))
+		recs = append(recs, rec(2, service, service, pubsub, "ev-dddd-001", evidence.Processed, false))
+		recs = append(recs, rec(2, service, service, pubsub, "ev-dddd-002", evidence.Processed, false))
+	}
+	sort.SliceStable(recs, func(i, j int) bool { return recs[i].Time.Before(recs[j].Time) })
+
 	var out bytes.Buffer
 	if ok, err := reportPubSub(&out, recs, ""); err != nil || !ok {
 		t.Fatalf("ok=%v err=%v\n%s", ok, err, out.String())
 	}
-	if !strings.Contains(out.String(), "– (không đăng ký)") || !strings.Contains(out.String(), "game           1/1") {
-		t.Fatalf("Game phải có ô '– (không đăng ký)' và 1/1:\n%s", out.String())
+	if !strings.Contains(out.String(), "– (không đăng ký)") || !strings.Contains(out.String(), "audit          1/1") {
+		t.Fatalf("Audit phải có ô '– (không đăng ký)' và 1/1:\n%s", out.String())
 	}
 }
 
@@ -161,8 +169,14 @@ func TestPubSubLateSubscriberNotExpected(t *testing.T) {
 		subscribed(0, "finance", "student.*", true),
 		publishedType(1, "ev-eeee-001", "student.enrolled"),
 		rec(2, "finance", "finance", pubsub, "ev-eeee-001", evidence.Processed, false),
-		subscribed(5, "game", "student.enrolled", true),
+		subscribed(5, "audit", "student.enrolled", true),
 	}
+	for _, service := range []string{"notification", "analytics"} {
+		recs = append(recs, subscribed(0, service, "student.*", true))
+		recs = append(recs, rec(2, service, service, pubsub, "ev-eeee-001", evidence.Processed, false))
+	}
+	sort.SliceStable(recs, func(i, j int) bool { return recs[i].Time.Before(recs[j].Time) })
+
 	var out bytes.Buffer
 	if ok, err := reportPubSub(&out, recs, ""); err != nil || !ok {
 		t.Fatalf("ok=%v err=%v\n%s", ok, err, out.String())
@@ -175,9 +189,9 @@ func TestPubSubLateSubscriberNotExpected(t *testing.T) {
 // Nhận sự kiện không đăng ký là lỗi định tuyến.
 func TestPubSubUnexpectedDeliveryFails(t *testing.T) {
 	recs := []evidence.Record{
-		subscribed(0, "game", "student.enrolled", true),
+		subscribed(0, "audit", "student.enrolled", true),
 		publishedType(1, "ev-ffff-001", "student.dropped"),
-		rec(2, "game", "game", pubsub, "ev-ffff-001", evidence.Processed, false),
+		rec(2, "audit", "audit", pubsub, "ev-ffff-001", evidence.Processed, false),
 	}
 	if ok, err := reportPubSub(io.Discard, recs, ""); err != nil || ok {
 		t.Fatalf("nhận sự kiện không đăng ký phải KHÔNG ĐẠT: ok=%v err=%v", ok, err)
@@ -217,5 +231,48 @@ func TestWorkIdempotentDuplicatePasses(t *testing.T) {
 	}
 	if ok, err := reportWork(io.Discard, recs, "", db); err != nil || !ok {
 		t.Fatalf("idempotent chặn được trùng phải ĐẠT: ok=%v err=%v", ok, err)
+	}
+}
+
+func TestPubSubCannotPassWithOnlyFinance(t *testing.T) {
+	recs := []evidence.Record{published(0, pubsub, "ev-abcd-001"), rec(1, "finance", "finance", pubsub, "ev-abcd-001", evidence.Processed, false)}
+	if ok, err := reportPubSub(io.Discard, recs, "abcd"); err != nil || ok {
+		t.Fatalf("ok=%v err=%v", ok, err)
+	}
+}
+func TestQueuedWorkIsNotInvisibleOrComplete(t *testing.T) {
+	q := rec(0, "academic", "academic", work, "ev-abcd-001", evidence.Queued, false)
+	var out bytes.Buffer
+	if ok, err := reportWork(&out, []evidence.Record{q}, "abcd", nil); err != nil || ok {
+		t.Fatalf("ok=%v err=%v\n%s", ok, err, out.String())
+	}
+}
+func TestPubSubRepeatedBusinessProcessingFails(t *testing.T) {
+	recs := []evidence.Record{published(0, pubsub, "ev-abcd-001")}
+	for _, s := range []string{"finance", "notification", "analytics"} {
+		recs = append(recs, rec(1, s, s, pubsub, "ev-abcd-001", evidence.Processed, false))
+	}
+	recs = append(recs, rec(2, "finance", "finance", pubsub, "ev-abcd-001", evidence.Processed, true))
+	if ok, err := reportPubSub(io.Discard, recs, "abcd"); err != nil || ok {
+		t.Fatalf("ok=%v err=%v", ok, err)
+	}
+}
+
+func TestPubSubRetiredGameDoesNotBlockNewAuditRuns(t *testing.T) {
+	recs := []evidence.Record{subscribed(0, "game", "student.enrolled", true), subscribed(1, "audit", "student.enrolled", true), published(2, pubsub, "ev-abcd-001"), rec(3, "audit", "audit", pubsub, "ev-abcd-001", evidence.Processed, false)}
+	for _, s := range []string{"finance", "notification", "analytics"} {
+		recs = append(recs, rec(3, s, s, pubsub, "ev-abcd-001", evidence.Processed, false))
+	}
+	if ok, err := reportPubSub(io.Discard, recs, "abcd"); err != nil || !ok {
+		t.Fatalf("ok=%v err=%v", ok, err)
+	}
+}
+func TestPubSubAllRequiredJoiningLateDoesNotPass(t *testing.T) {
+	recs := []evidence.Record{published(0, pubsub, "ev-abcd-001")}
+	for _, s := range []string{"finance", "notification", "analytics"} {
+		recs = append(recs, subscribed(2, s, "student.*", true))
+	}
+	if ok, err := reportPubSub(io.Discard, recs, "abcd"); err != nil || ok {
+		t.Fatalf("ok=%v err=%v", ok, err)
 	}
 }

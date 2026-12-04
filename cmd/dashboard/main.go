@@ -70,10 +70,12 @@ func main() {
 		mgmtUser:    cfg.Mgmt.User,
 		mgmtPass:    cfg.Mgmt.Pass,
 		mgmtClient:  &http.Client{Timeout: 3 * time.Second},
+		academicDB:  cfg.AcademicDB, financeDB: cfg.FinanceDB, logDir: cfg.LogDir,
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/stream", s.stream)
 	mux.HandleFunc("GET /api/queues", s.queues)
+	mux.HandleFunc("GET /api/runs", s.runs)
 	mux.HandleFunc("POST /api/send", s.send)
 	mux.HandleFunc("GET /api/catalog", s.catalog)
 	mux.HandleFunc("GET /api/dead-letters", s.deadLetters)
@@ -104,11 +106,12 @@ func main() {
 
 // server gom những thứ các HTTP handler cần dùng chung.
 type server struct {
-	hub         *hub         // nguồn dữ liệu cho /api/stream và /api/queues
-	academicURL string       // /api/send và /api/catalog chuyển tiếp sang đây
-	client      *http.Client // dùng để gọi Academic
-	maxN        int          // chặn trên số sự kiện một lần gửi (trang web không gửi được 1 triệu)
-	limit       *limiter     // nil = không giới hạn số lần gửi
+	academicDB, financeDB, logDir string
+	hub                           *hub         // nguồn dữ liệu cho /api/stream và /api/queues
+	academicURL                   string       // /api/send và /api/catalog chuyển tiếp sang đây
+	client                        *http.Client // dùng để gọi Academic
+	maxN                          int          // chặn trên số sự kiện một lần gửi (trang web không gửi được 1 triệu)
+	limit                         *limiter     // nil = không giới hạn số lần gửi
 
 	// Management API, cho tab Hộp lỗi (xem deadletter.go).
 	mgmtURL, mgmtUser, mgmtPass string

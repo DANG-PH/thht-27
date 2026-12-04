@@ -27,7 +27,7 @@ for w in W1 W2 W3; do start "$w" bin/finance-worker -id "$w"; done
 start finance bin/finance-sub
 start notification bin/notification-sub
 start analytics bin/analytics-sub
-start game bin/game-sub
+if [ "${1:-}" != "--core-only" ]; then start audit bin/audit-sub; fi
 
 cat <<'EOF'
 
