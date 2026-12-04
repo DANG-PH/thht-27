@@ -21,3 +21,31 @@ Trang thật: https://thht27.dangpham.id.vn. Backend dữ liệu mẫu `50d5446`
 ## Bản hiển thị cuối
 
 Frontend `bfb7529`, backend checkout `d57fce2` đã triển khai lên VPS. Nghiệm thu lại run `d280d9627dfcfb70` vẫn đạt 12/12 hóa đơn; bảng ghi rõ đang xem trước 8/12 dòng và hướng dẫn xem toàn bộ event ID/JSON. [Ảnh bản đã phát hành](message-queue-shipped.jpg).
+
+## Rà lại UI và cách trình bày
+
+Phản hồi của người dùng: run ID dài trong ô “Lần thử” gây khó hiểu. Đây là mã gom một lô, không phải nội dung đề yêu cầu người xem phải ghi nhớ.
+
+| Điểm cần sửa | Bản điều chỉnh |
+|---|---|
+| Mã nội bộ chiếm vị trí chính | Ô “Kết quả đang xem” dùng số tin + thời gian; chỉ mở mã trong Chi tiết đối chiếu. Nếu cùng số tin và giây gửi, hiện thêm phần mili giây để phân biệt. URL/JSON vẫn giữ ID gốc. |
+| Toast hiện dãy mã dài | Chỉ báo đã tiếp nhận bao nhiêu tin và chỉ nơi theo dõi kết quả. Event ID đầy đủ còn ở phần theo dõi, ma trận và nhật ký. |
+| “Đạt” dễ bị hiểu thành đã đủ mọi yêu cầu đề | Lô thường dùng “Hoàn tất”; tin sai dùng “Đã từ chối”. Trang Bằng chứng mới kết luận từng yêu cầu. |
+| Cùng một chữ “chưa có” cho đang tải và chưa gửi | Khi đã chọn kết quả thì chờ nguồn, không hiện các số 0/0 và checklist chưa thử như kết quả thật. |
+| Nội dung chính bị trộn với kiểm thử lỗi | Checklist tách T1 hoặc T4/T6/T10 thành nhóm nội dung chính, T2/T3 thành nhóm bổ sung. |
+| Bước thêm Audit chỉ có ở tài liệu | Ngay trong Audit có giải thích ba bước, link commit chỉ thêm subscriber và T6 trước/sau. |
+| Chữ “gần nhất” khi đang xem lịch sử | Dùng “đang chọn” xuyên suốt bảng, chú thích và hướng dẫn. |
+| Trạng thái tiếng Anh khó đọc | Theo dõi event tự chọn sự kiện đầu và diễn giải nhận tin/xử lý/từ chối/chặn trùng bằng tiếng Việt. |
+
+Đã giữ phong cách gọn, chữ rõ và sơ đồ ở giữa luồng gửi–broker–nhận. Phạm vi nên giữ ở hai mô hình và minh chứng; chức năng đăng nhập, thanh toán, quản trị sinh viên chưa giúp chứng minh yêu cầu Chủ đề 07. Việc cần ưu tiên trước bảo vệ: điền MSSV thật, tập cả ba người giải thích hai luồng và trình diễn thêm subscription mới trong môi trường riêng.
+
+Tham khảo: [Recognition rather than recall](https://www.nngroup.com/articles/recognition-and-recall/), [Progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/), [RabbitMQ confirms/acks](https://www.rabbitmq.com/docs/confirms). Việc lựa chọn sửa ở trên là đánh giá của nhóm theo bối cảnh demo; không phải kết quả nghiên cứu usability với người dùng độc lập.
+
+
+### Nghiệm thu bản đơn giản hóa
+
+Frontend `92611a2` đã triển khai. 13 test FE, TypeScript/build production và CI đạt. Quan sát lô `5a3664af900e0019`: đủ 12 tin và CSDL 12/12 sự kiện có một hóa đơn; ô chọn chỉ hiển thị “12 tin · 13:21:46 04-12”. Đổi trang sang Bằng chứng vẫn giữ kết quả, các mục chính hiển thị T1 đạt và lỗi bổ sung chưa thử.
+
+Trực tiếp gửi một tin lỗi, run `e310806f0f979f4f`: tiếp nhận 1, publisher confirm 1/1, từ chối 1. Màn hình dùng “Tin lỗi đã bị từ chối”; phần bằng chứng giải thích đây là ca chỉ có tin lỗi. Đã mở theo dõi Event ID với diễn giải tiếng Việt và phần giải thích thêm Audit, có link code/minh chứng.
+
+Message Queue, Pub/Sub và Bằng chứng kiểm tra ở 320 px: rộng nội dung 305 px (phần còn lại là thanh cuộn), không tràn ngang toàn trang. Console phiên nghiệm thu cuối không có lỗi. [Ảnh ô chọn kết quả mới](result-picker-simple.jpg). Ảnh này là viewport thực, giữ cả đầu trang và ngữ cảnh xung quanh.

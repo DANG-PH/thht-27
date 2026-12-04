@@ -634,3 +634,5 @@ Mỗi thành viên có tài liệu học riêng để hiểu toàn bộ luồng,
 - Kiểm thử chạy trong container, volume, checkout và cổng riêng trên VPS; không dừng broker production. Đã dọn tài nguyên thử nghiệm sau khi thu minh chứng.
 - Finance Pub/Sub hiện từng sự kiện đăng ký/hủy của lần thử. Analytics hiện số lượt và biến động (+đăng ký/−hủy), không suy diễn tổng số sinh viên đang học. Thông báo hủy không khẳng định đã hoàn tiền.
 - Kiểm thử frontend: **13/13 ca hồi quy**, TypeScript và build production đạt. Giao diện mới đã triển khai trên VPS; GitHub Actions kiểm tra build/test, bước deploy tự động còn bỏ qua vì thiếu secrets VPS.
+
+- Rà lại cách trình bày: chọn kết quả bằng số tin và thời gian gửi; run ID nằm trong Chi tiết đối chiếu, URL và JSON. “Hoàn tất” thể hiện xử lý đủ lô đang xem; “Đạt” theo yêu cầu được trình bày ở Bằng chứng. Checklist tách nội dung chính của đề khỏi thử lỗi bổ sung. Giữ đầy đủ Event ID ở ma trận và nhật ký để kiểm chứng.
