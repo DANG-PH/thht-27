@@ -1,0 +1,16 @@
+{
+  "total": 1,
+  "messages": [
+    {
+      "message_id": "ev-e310806f0f979f4f-bad",
+      "detail": "thiếu student_id; thiếu course_id; credits phải lớn hơn 0",
+      "test_message": true,
+      "body": "{\"event_id\":\"ev-e310806f0f979f4f-bad\",\"event_type\":\"student.enrolled\",\"credits\":-1}",
+      "queue": "finance.work",
+      "reason": "rejected",
+      "count": 1,
+      "time": 1796375218,
+      "routing_key": "finance.work"
+    }
+  ]
+}

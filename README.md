@@ -243,3 +243,11 @@ Frontend giữ lần thử do người dùng chọn; HTTP 202 chỉ xác nhận 
 Subscriber thứ tư là **Enrollment Audit**: ghi nhật ký đăng ký mới, binding `student.enrolled`; sự kiện hủy không thuộc phạm vi này. Chạy `scripts/start-all.sh --core-only` để chỉ khởi động ba subscriber gốc, sau đó `bin/audit-sub` để trình diễn mở rộng. Dùng queue chưa tồn tại mới chứng minh thêm subscription; bật lại queue cũ là thử nhận bù.
 
 Các minh chứng và ảnh ngày 30/11–04/12 trong `docs/evidence/` / `docs/images/` thuộc bản lịch sử sử dụng Game. Giữ nguyên chứng cứ đó; `scripts/e2e.sh` bản hiện tại chạy với Enrollment Audit để tạo bộ minh chứng mới. Bộ kiểm thử FE: `npm test` ở repo frontend.
+
+
+### Đọc đúng số liệu của demo
+
+- Sơ đồ ở cả hai kịch bản: tổng đã gửi/đã xử lý cộng dồn từ toàn bộ nhật ký server; không bị cắt theo 3.000 dòng SSE và không đổi về 0 khi gửi lô mới. Tổng cập nhật khoảng 2 giây; Ready/Unacked/Consumers lấy từ broker là số hiện tại.
+- Khung Kết quả xử lý và các bảng nghiệp vụ: lọc đúng lần gửi đang chọn, để đối chiếu không trùng/không thiếu. Chọn lô mới chỉ đổi phạm vi bằng chứng, không xóa dữ liệu.
+- DLQ chung cho hai kịch bản: giữ tin bị từ chối, kể cả ca chủ động gửi sai. API trả lý do từ log gốc và cờ tin thử từ Academic; không suy đoán chỉ theo đuôi ID. Tin thiếu mã sinh viên/học phần và tín chỉ âm không tạo hóa đơn.
+- Hướng dẫn chung của đề yêu cầu ít nhất một tình huống lỗi/ngoại lệ. Bản demo có ca Gửi tin lỗi → từ chối → DLQ và các ca lỗi khác trong bộ kiểm thử.

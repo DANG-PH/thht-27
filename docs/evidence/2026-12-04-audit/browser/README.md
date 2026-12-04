@@ -32,7 +32,7 @@ Phản hồi của người dùng: run ID dài trong ô “Lần thử” gây k
 | Toast hiện dãy mã dài | Chỉ báo đã tiếp nhận bao nhiêu tin và chỉ nơi theo dõi kết quả. Event ID đầy đủ còn ở phần theo dõi, ma trận và nhật ký. |
 | “Đạt” dễ bị hiểu thành đã đủ mọi yêu cầu đề | Lô thường dùng “Hoàn tất”; tin sai dùng “Đã từ chối”. Trang Bằng chứng mới kết luận từng yêu cầu. |
 | Cùng một chữ “chưa có” cho đang tải và chưa gửi | Khi đã chọn kết quả thì chờ nguồn, không hiện các số 0/0 và checklist chưa thử như kết quả thật. |
-| Nội dung chính bị trộn với kiểm thử lỗi | Checklist tách T1 hoặc T4/T6/T10 thành nhóm nội dung chính, T2/T3 thành nhóm bổ sung. |
+| Nội dung chính bị trộn với kiểm thử lỗi | Checklist phân biệt nội dung riêng Chủ đề 07 và yêu cầu chung bắt buộc thử ít nhất một lỗi/ngoại lệ. Nhãn “bổ sung” ở lần rà trước đã được sửa. |
 | Bước thêm Audit chỉ có ở tài liệu | Ngay trong Audit có giải thích ba bước, link commit chỉ thêm subscriber và T6 trước/sau. |
 | Chữ “gần nhất” khi đang xem lịch sử | Dùng “đang chọn” xuyên suốt bảng, chú thích và hướng dẫn. |
 | Trạng thái tiếng Anh khó đọc | Theo dõi event tự chọn sự kiện đầu và diễn giải nhận tin/xử lý/từ chối/chặn trùng bằng tiếng Việt. |
@@ -49,3 +49,36 @@ Frontend `92611a2` đã triển khai. 13 test FE, TypeScript/build production v�
 Trực tiếp gửi một tin lỗi, run `e310806f0f979f4f`: tiếp nhận 1, publisher confirm 1/1, từ chối 1. Màn hình dùng “Tin lỗi đã bị từ chối”; phần bằng chứng giải thích đây là ca chỉ có tin lỗi. Đã mở theo dõi Event ID với diễn giải tiếng Việt và phần giải thích thêm Audit, có link code/minh chứng.
 
 Message Queue, Pub/Sub và Bằng chứng kiểm tra ở 320 px: rộng nội dung 305 px (phần còn lại là thanh cuộn), không tràn ngang toàn trang. Console phiên nghiệm thu cuối không có lỗi. [Ảnh ô chọn kết quả mới](result-picker-simple.jpg). Ảnh này là viewport thực, giữ cả đầu trang và ngữ cảnh xung quanh.
+
+
+## Rà toàn bộ website theo góc nhìn người mới
+
+Phạm vi gồm cả bốn trang, thao tác gửi/đọc kết quả/đổi lịch sử, trạng thái lỗi, giải thích ký hiệu và màn hình nhỏ. Đây là tự nghiệm thu theo tác vụ của người mới, không phải khảo sát usability với người dùng độc lập.
+
+| Trang | Điểm đã điều chỉnh | Kiểm tra thực tế |
+|---|---|---|
+| Giới thiệu | Mở đầu bằng bài toán đăng ký học phần; rút gọn mô tả; nút Thử demo trước ghi chú/tên nhóm; các vai trò dùng màu nhất quán | Đọc vai trò Academic/Finance/Notification/Analytics/Audit; nút dẫn đúng trang 2. Menu mobile hai cột; ở 320×740, nút Thử demo nằm trong viewport đầu. |
+| Message Queue | Đặt gửi yêu cầu trước; sơ đồ là tổng hệ thống, chọn lịch sử ở cạnh kết quả riêng từng lô; giải thích Chờ/Unacked/tổng; chỉ dẫn xem sơ đồ sau khi gửi | Hai lô 12 tin; tổng 147→159→171. Worker 49/48/49→53/52/53→57/56/57. Chọn lại lô đầu không làm tổng về 0. Cả hai lô CSDL đúng 12/12 event có một hóa đơn. |
+| Publish/Subscribe | Cùng cách đọc số với trang 2; tên khối hoạt động nói rõ theo lần gửi; có giải thích binding và mở rộng Audit | Hai lô 6 tin: tổng 32→38→44, cả 4 ứng dụng nhận 6/6 mỗi lô. Tin hủy làm 3 ứng dụng gốc tăng 45, Audit giữ 31. Lần hủy có 3 lượt xử lý, Audit 0/0 như kỳ vọng. |
+| Bằng chứng | Chọn mô hình trước, rồi chọn lần gửi và loại bằng chứng; tách yêu cầu chủ đề/yêu cầu chung; lý do DLQ từ log gốc, đánh dấu tin chủ động thử; JSON gốc mở khi cần | Đổi lịch sử vẫn giữ đúng bằng chứng; link từ sơ đồ mở trực tiếp Hộp lỗi. Tin e310…-bad có lý do thiếu student_id/course_id, credits=-1; là ca thử trước đó, không phải lỗi lô 12 tin. |
+
+Màu: xanh dương (gửi), hổ phách (RabbitMQ), xanh ngọc (nhận/hoàn tất), đỏ (lỗi), cùng chữ và hình. Các cặp chữ chính đã kiểm tra độ tương phản ≥4,5:1; không tuyên bố chứng nhận WCAG toàn trang. Đã lưu đối chiếu API tại [counter-and-run-check.json](counter-and-run-check.json) và nguồn tin lỗi tại [dlq-origin-check.json](dlq-origin-check.json).
+
+Bộ đếm tổng lấy từ toàn bộ nhật ký server, cập nhật khoảng 2 giây; log SSE điều khiển chuyển động trực tiếp. Những ứng dụng tham gia sau hoặc đăng ký loại tin khác có tổng khác nhau. Bảng nghiệp vụ và kết luận vẫn theo lần gửi để không trộn dữ liệu. Tổng chỉ bắt đầu lại khi nhật ký bị reset/xóa có chủ đích; không thực hiện reset dữ liệu trong lần rà này.
+
+Ba test Go mới kiểm tra tổng vượt cửa sổ 3.000 dòng, đổi lựa chọn không đổi tổng, phân biệt bản sao/chặn trùng và lý do DLQ từ log gốc. Bộ test FE hiện 14 ca. Kết quả E2E RabbitMQ 14 ca ngày 04/12 trước đó giữ nguyên nguồn commit trong README riêng.
+
+Tham khảo thiết kế: [W3C Use of Color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html), [NN/g: trạng thái, ngôn ngữ người dùng và nhận diện](https://www.nngroup.com/articles/ten-usability-heuristics/). Đề yêu cầu một demo tích hợp chạy thật và minh chứng; không có quy định cộng điểm chỉ vì nhiều màu.
+
+
+### Bản phát hành đã nghiệm thu toàn trang
+
+Frontend ứng dụng `ec71f109d6bcb5d5754565ff4349ed39ab564f28`, Dashboard backend `466535b386fbfcd1c2e42a18370f5974a9f1324f` đã triển khai trên VPS. Các commit tài liệu sau đó không thay đổi ứng dụng đang chạy.
+
+- Mobile 320×740: cả bốn trang có clientWidth = scrollWidth = 305 px; thanh cuộn chiếm phần còn lại. Menu hai cột. Nút Thử demo ở y535–582, Gửi 12 lượt y633–679, Gửi 6 lượt y638–685: người mới thấy điểm bắt đầu ngay trong viewport đầu.
+- Bằng chứng: phím End từ tab đầu mở Nhật ký; bộ lọc không khớp giải thích cách bỏ điều kiện. DLQ hiển thị lý do bằng tiếng Việt và nhãn “Tin chủ động thử lỗi”; nội dung JSON chỉ mở khi cần.
+- Desktop sau khi bỏ viewport override: tổng Message Queue vẫn 171, worker 57/56/57 khi đang xem lại lô trước. Console không có lỗi trong phiên chốt này.
+- Màu chữ/nền đã kiểm tra: xanh dương #1d4ed8/trắng 6,70:1; xanh ngọc #0f766e/trắng 5,47:1; chữ phụ #53657a/#f7f9fc 5,67:1; hổ phách #805116/#fff3dc 6,15:1; đỏ #7c342c/#fff5f2 8,22:1. Đây là các cặp chính, không phải kiểm định WCAG đầy đủ.
+- Không reset log, xóa hộp lỗi hay thay dữ liệu tài chính để làm đẹp kết quả. Tổng gửi/xử lý có thể chênh nhau do ca thử tin lỗi trước đó.
+
+Ảnh viewport thật: [Message Queue toàn luồng](mq-overview-final.jpg), [giải thích bộ đếm và chọn lịch sử](mq-desktop-final.jpg), [Pub/Sub sau tin hủy](pubsub-cumulative.jpg), [nguyên nhân DLQ](evidence-dlq.jpg). Mobile: [Giới thiệu](home-mobile-final.jpg), [Message Queue](mq-mobile-final.jpg), [Pub/Sub](pubsub-mobile-final.jpg), [Bằng chứng](evidence-mobile-final.jpg).
