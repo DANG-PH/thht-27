@@ -48,7 +48,47 @@ type runEvent struct {
 	InvoiceCount *int   `json:"invoice_count"`
 }
 
+// Totals are calculated from the full retained log, independently of selected run
+// and the 3,000-record SSE window. They do not imply unique business side effects.
+type diagramTotals struct {
+	Published  int            `json:"published"`
+	Processed  map[string]int `json:"processed"`
+	Duplicates map[string]int `json:"duplicates"`
+}
+
+func countDiagramTotals(records []evidence.Record, scenario string) diagramTotals {
+	out := diagramTotals{Processed: map[string]int{}, Duplicates: map[string]int{}}
+	published := map[string]bool{}
+	for _, r := range records {
+		if r.Scenario != scenario {
+			continue
+		}
+		if r.Service == "academic" {
+			if r.Status == evidence.Published && r.EventID != "" {
+				published[r.EventID] = true
+			}
+			continue
+		}
+		key := r.Service
+		if scenario == evidence.ScenarioWork {
+			if r.Service != "finance-worker" {
+				continue
+			}
+			key = r.Instance
+		}
+		if r.Status == evidence.Processed {
+			out.Processed[key]++
+		}
+		if r.Status == evidence.Duplicate {
+			out.Duplicates[key]++
+		}
+	}
+	out.Published = len(published)
+	return out
+}
+
 type runPayload struct {
+	Totals             diagramTotals     `json:"totals"`
 	Runs               []runSummary      `json:"runs"`
 	Run                string            `json:"run"`
 	Scenario           string            `json:"scenario"`
@@ -104,6 +144,11 @@ func (s *server) readRun(ctx context.Context, scenario, run string) (runPayload,
 	if err != nil {
 		return p, err
 	}
+	recs, err := evidence.ReadAll(s.logDir)
+	if err != nil {
+		return p, err
+	}
+	p.Totals = countDiagramTotals(recs, scenario)
 	if run == "" && len(p.Runs) > 0 {
 		run = p.Runs[0].Run
 		p.Run = run
@@ -133,10 +178,6 @@ func (s *server) readRun(ctx context.Context, scenario, run string) (runPayload,
 	}
 	err = rows.Err()
 	rows.Close()
-	if err != nil {
-		return p, err
-	}
-	recs, err := evidence.ReadAll(s.logDir)
 	if err != nil {
 		return p, err
 	}

@@ -29,18 +29,21 @@ import (
 	"sync"
 	"time"
 
+	"nmtht/chude07/internal/evidence"
 	"nmtht/chude07/internal/infra/rabbitmq"
 )
 
 // deadLetter: một thông điệp trong hộp lỗi, đã rút gọn cho trang web.
 type deadLetter struct {
-	MessageID  string `json:"message_id"`
-	Body       string `json:"body"`
-	Queue      string `json:"queue"`       // queue đã từ chối thông điệp
-	Reason     string `json:"reason"`      // rejected / expired / maxlen
-	Count      int64  `json:"count"`       // số lần bị từ chối ở queue đó
-	Time       int64  `json:"time"`        // lúc vào hộp lỗi (giây Unix), 0 = không rõ
-	RoutingKey string `json:"routing_key"` // routing key lúc Academic gửi (loại sự kiện, hoặc tên queue ở kịch bản i)
+	MessageID   string `json:"message_id"`
+	Detail      string `json:"detail,omitempty"`
+	TestMessage bool   `json:"test_message,omitempty"`
+	Body        string `json:"body"`
+	Queue       string `json:"queue"`       // queue đã từ chối thông điệp
+	Reason      string `json:"reason"`      // rejected / expired / maxlen
+	Count       int64  `json:"count"`       // số lần bị từ chối ở queue đó
+	Time        int64  `json:"time"`        // lúc vào hộp lỗi (giây Unix), 0 = không rõ
+	RoutingKey  string `json:"routing_key"` // routing key lúc Academic gửi (loại sự kiện, hoặc tên queue ở kịch bản i)
 }
 
 // deadLettersPayload là kết quả GET /api/dead-letters.
@@ -138,6 +141,25 @@ func toDeadLetter(m mgmtMessage) deadLetter {
 	return d
 }
 
+// Enrich from all retained service logs, not the run selected by one viewer.
+func attachDeadLetterDetails(p *deadLettersPayload, records []evidence.Record) {
+	notes := map[string]string{}
+	tests := map[string]bool{}
+	for _, r := range records {
+		if r.Service == "academic" && r.Note == evidence.NoteMalformed {
+			tests[r.EventID] = true
+		}
+		if (r.Status == evidence.Rejected || r.Status == evidence.DeadLettered) && r.Note != "" {
+			notes[r.EventID+"|"+r.Queue] = strings.ReplaceAll(r.Note, "\n", "; ")
+		}
+	}
+	for i := range p.Messages {
+		m := &p.Messages[i]
+		m.Detail = notes[m.MessageID+"|"+m.Queue]
+		m.TestMessage = tests[m.MessageID]
+	}
+}
+
 // deadLetterCache giữ kết quả 2 giây: nhiều người cùng mở tab Hộp lỗi thì RabbitMQ chỉ bị hỏi một lần.
 type deadLetterCache struct {
 	mu   sync.Mutex
@@ -156,6 +178,11 @@ func (s *server) deadLetters(w http.ResponseWriter, r *http.Request) {
 		p, err := fetchDeadLetters(ctx, s.mgmtClient, s.mgmtURL, s.mgmtUser, s.mgmtPass, 50)
 		if err != nil {
 			p.Error = "không đọc được hộp lỗi qua RabbitMQ Management API: " + err.Error()
+		}
+		if len(p.Messages) > 0 {
+			if records, readErr := evidence.ReadAll(s.logDir); readErr == nil {
+				attachDeadLetterDetails(&p, records)
+			}
 		}
 		c.data, _ = json.Marshal(p)
 		c.at = time.Now()
