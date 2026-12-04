@@ -400,10 +400,12 @@ Nghiệp vụ (`finance`, `academic`) không import thư viện AMQP; interface 
 flowchart LR
     B["Trình duyệt (Next.js – VPS hoặc Vercel)"] -->|"GET /api/stream (SSE)"| NG["nginx (HTTPS)"]
     B -->|"POST /api/send"| NG
+    B -->|"GET /api/dead-letters"| NG
     NG --> D["Dashboard API (Go, chỉ đọc)"]
     D -->|"POST /api/enroll"| A["Academic"]
     D -->|"đọc phần mới (như tail -f)"| L["logs/*.jsonl"]
     D -->|"mỗi giây: queues, bindings"| M["RabbitMQ Management API"]
+    D -->|"xem hộp lỗi: đọc rồi trả lại"| M
     D -->|"mỗi giây: outbox"| A
 ```
 
@@ -414,7 +416,7 @@ flowchart LR
 | Server-Sent Events | Dữ liệu một chiều; trình duyệt tự kết nối lại |
 | Dashboard có CORS, nginx chuyển `/api/*` thẳng tới Dashboard | Bản web deploy trên Vercel dùng chung API qua domain |
 
-Trang web chia thành 4 trang để người **lần đầu xem** không bị ngợp: **Giới thiệu** (trang mô phỏng gì, vì sao cần RabbitMQ, hai cách chuyển thông điệp, có hình minh họa); **Thử demo** (chọn kịch bản, bấm Đăng ký / Hủy hoặc gửi nhiều lượt ở khung Academic, xem **sơ đồ luồng** và khung **"Vừa xảy ra"**); **Ứng dụng nhận** (dải 7 chỉ số, dữ liệu của Finance, Notification, Analytics, Game, cách thử các tình huống lỗi); **Bằng chứng** (đối chiếu theo quy tắc `verify`, topology, nhật ký). Trên sơ đồ, phần nằm trong RabbitMQ có khung bao riêng và ba cột được ghi rõ "Bên gửi · RabbitMQ · Bên nhận"; mỗi bản ghi nhật ký mới tạo một hình chạy đúng đường thông điệp; mỗi hàng đợi hiện binding và số thông điệp chờ / đang xử lý / số bên nhận kết nối đọc từ broker. Khung "Vừa xảy ra" liệt kê các bước của lần gửi gần nhất (Academic lưu → RabbitMQ xác nhận → hệ thống nào nhận, hệ thống nào không nhận và vì sao, có giao lại hay chặn trùng không), nội dung suy ra từ nhật ký. Giao diện **cố định đen trắng**: trạng thái thể hiện bằng hình và chữ thay cho màu (● đăng ký, ○ hủy, ■ được giao lại, ✕ bị từ chối; ô đặc = chờ, ô viền = đang xử lý), nên vẫn đọc được khi in đen trắng hay chiếu máy chiếu kém; có chế độ trình chiếu (chữ to) và bản điện thoại.
+Trang web có 4 trang, đọc theo thứ tự: **Giới thiệu** (trang mô phỏng gì, vì sao cần RabbitMQ, hai cách chuyển thông điệp); **Message Queue** và **Publish/Subscribe**, mỗi trang một cách chuyển tin, xếp theo đúng thứ tự xảy ra: bên trái là khung Phòng đào tạo để bấm Đăng ký / Hủy hoặc gửi nhiều lượt, bên phải là **sơ đồ luồng** và khung **"Vừa xảy ra"**, bên dưới là dữ liệu của các hệ thống nhận (hóa đơn của Finance; thông báo, thống kê, Game) và các tình huống lỗi có thể thử; **Bằng chứng**: chọn cách chuyển tin rồi xem bốn tab – *Kiểm tra yêu cầu* (mỗi yêu cầu của đề một dòng, kết luận ĐẠT / chưa đạt / đang chạy / chưa thử, mã T1–T10 trùng với bảng ở mục 5.2), *Cấu hình RabbitMQ* (queue, số chương trình đang đọc, binding – đọc thẳng từ broker), *Hộp lỗi* (nội dung các tin trong `academic.dead-letter` kèm queue đã từ chối và lý do) và *Nhật ký* (dòng log gốc). Trên sơ đồ, phần nằm trong RabbitMQ có khung bao riêng và ba cột được ghi rõ "Bên gửi · RabbitMQ · Bên nhận"; mỗi bản ghi nhật ký mới tạo một hình chạy đúng đường thông điệp. Mỗi hàng đợi hiện binding, số bên nhận đang kết nối và một dãy ô: **ô đặc là tin đang chờ**, **ô viền là tin đã giao cho bên nhận nhưng chưa ack**. Số liệu này lấy từ Management API; RabbitMQ mặc định chỉ lấy mẫu 5 giây một lần nên hàng đợi đã rút hết trước khi trang kịp hiện, vì vậy `rabbitmq/demo.conf` đặt lấy mẫu mỗi 1 giây (đo được: gửi một tin thì 1,3 giây sau Management API thấy, thay vì 4,2 giây). Trên VPS mỗi worker giả lập 2 giây cho một tin, nên khi gửi 12 lượt sẽ thấy 9 tin xếp hàng trong `finance.work` trong lúc cả 3 worker đều bận. Khung "Vừa xảy ra" liệt kê các bước của lần gửi gần nhất (Academic lưu → RabbitMQ xác nhận → bao nhiêu tin phải xếp hàng → hệ thống nào nhận, hệ thống nào không nhận và vì sao, có giao lại hay chặn trùng không), nội dung suy ra từ nhật ký. Giao diện **cố định đen trắng**: trạng thái thể hiện bằng hình và chữ thay cho màu (● đăng ký, ○ hủy, ■ được giao lại, ✕ bị từ chối; ô đặc = chờ, ô viền = đang xử lý; ✓ nền đen = đạt), nên vẫn đọc được khi in đen trắng hay chiếu máy chiếu kém; có chế độ trình chiếu (chữ to) và bản điện thoại.
 
 ---
 
@@ -450,7 +452,7 @@ Yêu cầu: Docker, Go ≥ 1.25, Node.js ≥ 20.9. Chạy lại từ đầu: `sc
 | `internal/finance/sqlite` | Idempotent: nhận lại cùng `event_id` chỉ một hóa đơn; không idempotent thì trùng; 8 kết nối cùng xử lý một sự kiện chỉ một hóa đơn; 6 tiến trình cùng mở CSDL mới không lỗi |
 | `internal/academic/sqlite` | Outbox: lượt đăng ký và outbox ghi nguyên tử; hai relay không nhận trùng; gửi lỗi thì được nhận lại; lease hết hạn thì relay khác nhận |
 | `cmd/verify` | Worker chết vẫn tính một lần; xử lý hai lần / thiếu → không đạt; đối chiếu theo binding (không đăng ký, tham gia sau, nhận sai đăng ký); CSDL có hóa đơn trùng → không đạt dù nhật ký đúng |
-| `cmd/dashboard` | Chỉ đọc dòng log đã ghi trọn; tự đọc lại khi thư mục log bị xóa; giới hạn tần suất gửi |
+| `cmd/dashboard` | Chỉ đọc dòng log đã ghi trọn; tự đọc lại khi thư mục log bị xóa; giới hạn tần suất gửi; xem hộp lỗi bằng cách đọc rồi trả lại queue, đọc đúng header `x-death` |
 
 ### 5.2. Ma trận yêu cầu – kiểm thử tích hợp
 
@@ -475,25 +477,39 @@ Chạy bằng `scripts/e2e.sh` với **RabbitMQ 4.1.8 thật trên VPS**, ngày 
 
 ### 5.3. Ảnh trang web khi chạy thật
 
-**Kịch bản (i), trang Thử demo** – gửi 12 lượt rồi tắt đột ngột W1 (`SIGKILL`) khi đang xử lý. Khung "Vừa xảy ra" ghi W1 xử lý 3, W2 xử lý 5, W3 xử lý 4; thông điệp #010 được giao lại cho W2 vì W1 dừng khi chưa ack; kết quả 12/12 sự kiện đã xử lý, không sự kiện nào bị xử lý hai lần:
+Chụp trên VPS ngày 04/12/2026, chạy liền một lượt từ dữ liệu trống: các bước dưới đây nối tiếp nhau, nên trang Bằng chứng ở cuối tổng hợp lại toàn bộ.
 
-![Kịch bản (i)](images/web-tong-quan.png)
+**Message Queue – tin xếp hàng.** Gửi 12 lượt, chụp khoảng 3 giây sau: `finance.work` có 9 ô đặc (tin đang chờ) và 3 ô viền (mỗi worker đang giữ một tin chưa ack). Mỗi worker cần 2 giây cho một tin, nên tin tới nhanh hơn 3 worker xử lý kịp và phải xếp hàng; khung "Vừa xảy ra" đang cập nhật (3/12 tin đã xong):
 
-**Kịch bản (ii), trang Thử demo** – gửi 6 lượt rồi hủy một lượt. Mỗi hàng đợi hiện binding của nó; khung "Vừa xảy ra" ghi sự kiện hủy tới Finance, Notification, Analytics, còn Game không nhận vì chỉ đăng ký `student.enrolled`:
+![Message Queue – tin xếp hàng](images/web-xep-hang.png)
 
-![Kịch bản (ii)](images/web-pubsub.png)
+**Message Queue – worker chết khi đang xử lý.** Gửi 12 lượt rồi tắt đột ngột W1 (`pm2 sendSignal SIGKILL thht27-W1`) khi nó đang giữ một tin. Khung "Vừa xảy ra" ghi W1 xử lý 2, W2 xử lý 5, W3 xử lý 5; thông điệp #005 được giao lại cho W2 vì W1 dừng khi chưa ack; kết quả 12/12 sự kiện đã xử lý, không sự kiện nào bị xử lý hai lần. Bảng hóa đơn ghi hóa đơn của #005 là "Giao lại":
 
-**Notification tạm tắt, trang Thử demo** – gửi 4 lượt khi Notification đang tắt. Khung "Vừa xảy ra" ghi 4 bản sao đang chờ trong `notification.events`, ba hệ thống còn lại đã xử lý 4/4:
+![Message Queue – worker chết](images/web-tong-quan.png)
+
+**Publish/Subscribe – gửi 6 lượt rồi hủy một lượt.** Mỗi hàng đợi hiện binding của nó; khung "Vừa xảy ra" ghi sự kiện hủy tới Finance, Notification, Analytics, còn Game không nhận vì chỉ đăng ký `student.enrolled`:
+
+![Publish/Subscribe – tin hủy](images/web-pubsub.png)
+
+**Publish/Subscribe – Notification tạm tắt.** Tắt Notification (`pm2 stop thht27-notification`) rồi gửi 6 lượt: `notification.events` có 6 ô đặc (6 bản sao đang chờ, 0 bên đọc), ô Notification ghi "đang tắt"; ba hệ thống còn lại đã xử lý 6/6. Bật lại thì Notification nhận đủ 6 bản sao đang chờ:
 
 ![Notification tắt](images/web-notification-tat.png)
 
-**RabbitMQ ngừng hẳn, trang Thử demo** – trang báo không đọc được RabbitMQ nhưng Academic vẫn nhận đăng ký. Ô Academic báo "outbox: 4 chờ gửi bù"; khung "Vừa xảy ra" ghi thông điệp còn trong outbox và sẽ được gửi khi RabbitMQ chạy lại. Khi RabbitMQ chạy lại, Academic gửi bù và outbox về 0:
+**RabbitMQ ngừng hẳn.** `docker stop nmtht-rabbitmq` rồi bấm Đăng ký 4 lần. Trang báo RabbitMQ không trả lời nhưng Academic vẫn nhận đăng ký: ô Academic ghi "outbox: 4 chờ gửi bù", khung "Vừa xảy ra" ghi thông điệp còn trong outbox. Bật lại RabbitMQ thì Academic gửi bù, outbox về 0, các worker và subscriber tự kết nối lại, 5 tin trong hộp lỗi vẫn còn (queue durable):
 
 ![Outbox](images/web-outbox.png)
 
-**Trang Ứng dụng nhận** (chụp lúc Notification đang tắt) – dải chỉ số: 11 sự kiện đã gửi, 39 bản sao đã xử lý, 4 bản sao chờ trong hàng đợi, 3/4 bên nhận đang bật; bảng hóa đơn của Finance; khung Notification báo đang tắt và 4 thông báo chờ trong `notification.events`; thống kê của Analytics; bản đồ của Game:
+**Trang Bằng chứng – Kiểm tra yêu cầu, Message Queue.** Tổng hợp các bước trên: T1 – 12/12 tin xử lý đúng một lần, ba worker cùng chia việc (W1 2 · W2 5 · W3 5); T2 – tin #005 được giao lại cho worker khác, vẫn chỉ một hóa đơn; T3 – tin sai định dạng bị `finance.work` từ chối và chuyển vào hộp lỗi. Bên dưới là chi tiết từng tin theo worker (ô gạch: W1 chết trước khi ack; ↻: tin được giao lại):
 
-![Trang Ứng dụng nhận](images/web-ung-dung.png)
+![Bằng chứng – Message Queue](images/web-bang-chung.png)
+
+**Trang Bằng chứng – Kiểm tra yêu cầu, Publish/Subscribe.** T4 – mỗi hệ thống có bản sao riêng của cả 6 tin (Notification nhận bù sau khi bật lại); T10 – Game không nhận tin hủy, không bản sao nào tới nhầm chỗ; T3 – tin sai định dạng bị cả 4 hệ thống từ chối, 4 bản vào hộp lỗi:
+
+![Bằng chứng – Publish/Subscribe](images/web-bang-chung-pubsub.png)
+
+**Trang Bằng chứng – Hộp lỗi.** `academic.dead-letter` giữ 5 tin: 1 bị `finance.work` từ chối, 4 bị các queue của Publish/Subscribe từ chối. Mỗi dòng ghi queue đã từ chối (đọc từ header `x-death`), lý do do bên nhận ghi vào nhật ký và nội dung tin giữ nguyên như lúc gửi. Trang đọc qua Management API rồi trả tin lại queue, nên xem bao nhiêu lần tin vẫn còn:
+
+![Hộp lỗi](images/web-hop-loi.png)
 
 ---
 

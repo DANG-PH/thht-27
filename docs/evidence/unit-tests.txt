@@ -1,5 +1,5 @@
 # Kiểm thử đơn vị: go test ./...
-# Chạy lúc: 2026-11-30 12:23:47 +07 – máy dev, go version go1.25.0 linux/amd64
+# Chạy lúc: 2026-12-04 08:43:52 +07 – máy dev, go version go1.25.0 linux/amd64
 
 ?   	nmtht/chude07/cmd/academic	[no test files]
 ?   	nmtht/chude07/cmd/analytics-sub	[no test files]
@@ -8,14 +8,14 @@ ok  	nmtht/chude07/cmd/dashboard	0.007s
 ?   	nmtht/chude07/cmd/finance-worker	[no test files]
 ?   	nmtht/chude07/cmd/game-sub	[no test files]
 ?   	nmtht/chude07/cmd/notification-sub	[no test files]
-ok  	nmtht/chude07/cmd/verify	0.011s
-ok  	nmtht/chude07/internal/academic	0.017s
-ok  	nmtht/chude07/internal/academic/sqlite	0.182s
+ok  	nmtht/chude07/cmd/verify	0.004s
+ok  	nmtht/chude07/internal/academic	0.003s
+ok  	nmtht/chude07/internal/academic/sqlite	0.140s
 ?   	nmtht/chude07/internal/config	[no test files]
-ok  	nmtht/chude07/internal/event	0.016s
+ok  	nmtht/chude07/internal/event	0.003s
 ?   	nmtht/chude07/internal/evidence	[no test files]
 ?   	nmtht/chude07/internal/finance	[no test files]
-ok  	nmtht/chude07/internal/finance/sqlite	1.051s
+ok  	nmtht/chude07/internal/finance/sqlite	0.964s
 ok  	nmtht/chude07/internal/infra/rabbitmq	0.004s
 ?   	nmtht/chude07/internal/infra/sqlitedb	[no test files]
 ?   	nmtht/chude07/internal/transport/consumer	[no test files]

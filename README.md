@@ -90,7 +90,7 @@ cmd/notification-sub      Subscriber (ii), binding student.*
 cmd/analytics-sub         Subscriber (ii), binding #
 cmd/game-sub              Subscriber thứ tư, thêm sau, binding student.enrolled
 cmd/verify                Đối chiếu nhật ký + CSDL, kết luận đạt/không đạt
-cmd/dashboard             API chỉ đọc cho web: SSE, số liệu queue, binding, outbox
+cmd/dashboard             API chỉ đọc cho web: SSE, số liệu queue, binding, outbox, xem hộp lỗi
 internal/config           Cấu hình (biến môi trường / .env), fail fast
 internal/event            Hợp đồng thông điệp (student.enrolled, student.dropped, schema_version)
 internal/academic         Sender, Store (interface), Relay (outbox), HTTP handler
@@ -133,13 +133,13 @@ cd ../thht-27-fe && npm run dev    # giao diện: http://localhost:3000 (tự n�
 
 | Muốn cho thấy | Thao tác | Quan sát |
 |---|---|---|
-| Chia tải | Tab (i), bấm "Gửi 12 lượt" | Gói tin chia cho 3 worker; mỗi hóa đơn ghi worker nào lập |
-| Worker chết khi chưa ack | Tab (i), "Gửi 12 lượt", ngay sau đó `scripts/stop.sh -9 W1` | Gói tin vàng ↻; chỉ số "Giao lại" tăng; ô của W1 bị gạch ở Phụ lục → đối chiếu |
-| Bản sao cho mọi subscriber | Tab (ii), "6 lượt" | Mỗi sự kiện tách thành 4 gói tin; hóa đơn, hộp thư, thống kê, bản đồ cùng cập nhật |
-| **Nhận theo đăng ký** | Tab (ii), bấm "Hủy" một học phần | Gói tin tím tới Finance, Notification, Analytics – **không tới Game**; Phụ lục → topology |
-| Subscriber tạm tắt | `scripts/stop.sh notification`, rồi gửi | Ô Notification "đang tắt", Ready của queue tăng; `scripts/start-all.sh` → nhận đủ |
-| Thông điệp sai hợp đồng | Bấm "Thông điệp lỗi" | Chấm đỏ vào `academic.dead-letter` |
-| **RabbitMQ ngừng hẳn** | `docker compose stop rabbitmq`, bấm Đăng ký, rồi `docker compose start rabbitmq` | Đăng ký vẫn được nhận; "Outbox chờ gửi" tăng rồi về 0; worker tự kết nối lại |
+| Chia tải | Trang Message Queue, bấm "Gửi 12 lượt" | Ô đặc (tin chờ) và ô viền (đang xử lý) trong `finance.work`; mỗi hóa đơn ghi worker nào lập |
+| Worker chết khi chưa ack | Trang Message Queue, "Gửi 12 lượt", ngay sau đó `scripts/stop.sh -9 W1` | "Vừa xảy ra" ghi tin được giao lại (■); Bằng chứng → Kiểm tra yêu cầu: T2 ĐẠT, ô của W1 bị gạch |
+| Bản sao cho mọi subscriber | Trang Publish/Subscribe, "Gửi 6 lượt" | Mỗi tin thành 4 bản sao; hóa đơn, hộp thư, thống kê, bản đồ cùng cập nhật |
+| **Nhận theo đăng ký** | Trang Publish/Subscribe, bấm "Hủy" một học phần | Tin hủy (○) tới Finance, Notification, Analytics – **không tới Game**; Bằng chứng → Cấu hình RabbitMQ |
+| Subscriber tạm tắt | `scripts/stop.sh notification`, rồi gửi | Ô Notification "đang tắt", ô đặc trong `notification.events` tăng; `scripts/start-all.sh` → nhận đủ |
+| Thông điệp sai hợp đồng | Bấm "Gửi tin lỗi" | ✕ vào `academic.dead-letter`; Bằng chứng → Hộp lỗi: nội dung tin, queue đã từ chối, lý do |
+| **RabbitMQ ngừng hẳn** | `docker compose stop rabbitmq`, bấm Đăng ký, rồi `docker compose start rabbitmq` | Đăng ký vẫn được nhận; ô Academic "outbox: N chờ gửi bù" rồi về 0; worker tự kết nối lại |
 
 Dừng tất cả: `scripts/stop.sh`. Xóa dữ liệu demo để bắt đầu lại từ 0: `make reset` (VPS: `bash scripts/reset-demo.sh --pm2`). Khi chiếu lên máy chiếu, bấm **Trình chiếu** ở thanh trên để phóng to trang 125%.
 
