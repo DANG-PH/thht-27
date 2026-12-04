@@ -1,0 +1,45 @@
+# T2 – W1 chạy với -crash-on 2: chết khi đang xử lý thông điệp thứ 2, chưa ack
+# Chạy lúc: 2026-12-04 12:30:47 +07
+
+$ go run ./cmd/verify -scenario work -run 34d6942dfb7d26ba
+KỊCH BẢN (i) – MESSAGE QUEUE – lần gửi 34d6942dfb7d26ba: 12 sự kiện hợp lệ, 0 sai hợp đồng
+
+EVENT ID                 HÓA ĐƠN TRONG CSDL  ACK XONG BỞI  DIỄN BIẾN (nhật ký)
+ev-34d6942dfb7d26ba-001  1 (W1)              W1            W1:received → W1:processed
+ev-34d6942dfb7d26ba-002  1 (W2)              W2            W2:received → W2:processed
+ev-34d6942dfb7d26ba-003  1 (W3)              W3            W3:received → W3:processed
+ev-34d6942dfb7d26ba-004  1 (W2)              W2            W1:received → W2:received(giao lại) → W2:processed(giao lại)
+ev-34d6942dfb7d26ba-005  1 (W2)              W2            W2:received → W2:processed
+ev-34d6942dfb7d26ba-006  1 (W3)              W3            W3:received → W3:processed
+ev-34d6942dfb7d26ba-007  1 (W3)              W3            W3:received → W3:processed
+ev-34d6942dfb7d26ba-008  1 (W2)              W2            W2:received → W2:processed
+ev-34d6942dfb7d26ba-009  1 (W3)              W3            W3:received → W3:processed
+ev-34d6942dfb7d26ba-010  1 (W2)              W2            W2:received → W2:processed
+ev-34d6942dfb7d26ba-011  1 (W3)              W3            W3:received → W3:processed
+ev-34d6942dfb7d26ba-012  1 (W2)              W2            W2:received → W2:processed
+
+Phân tải (theo ack):
+  W1     1 sự kiện
+  W2     6 sự kiện
+  W3     5 sự kiện
+
+Theo nhật ký – xử lý thành công đúng 1 lần: 12/12
+Chưa được xử lý: –
+Xử lý nhiều hơn 1 lần: –
+Được RabbitMQ giao lại: ev-34d6942dfb7d26ba-004
+Nhận trùng, bị chặn nhờ idempotent (event_id đã xử lý): –
+Theo CSDL Finance – sự kiện có đúng 1 hóa đơn: 12/12
+Hóa đơn trùng hoặc thiếu: –
+
+KẾT LUẬN: ĐẠT – mỗi thông điệp được xử lý thành công đúng một lần.
+
+--- Log của W1 (tiến trình chết giữa chừng):
+[W1] 12:30:47.517075 sẵn sàng – đọc chung queue "finance.work", prefetch=1, ack thủ công (Ctrl+C để dừng)
+[W1] 12:30:51.694304 → nhận ev-34d6942dfb7d26ba-001: student.enrolled, SV SV001, học phần TH301
+[W1] 12:30:52.704864   lập hóa đơn HĐ-34D6942DFB7D26BA-001: SV SV001 – TH301, 3 TC = 1350000 đ (ghi vào state/finance.db)
+[W1] 12:30:52.705133 ✓ xong ev-34d6942dfb7d26ba-001 (đã ack)
+[W1] 12:30:52.706915 → nhận ev-34d6942dfb7d26ba-004: student.enrolled, SV SV004, học phần CS102
+[W1] 12:30:53.207279 SỰ CỐ GIẢ LẬP: tiến trình chết khi đang xử lý ev-34d6942dfb7d26ba-004, CHƯA lập hóa đơn, chưa ack
+
+--- Dòng [GIAO LẠI] ở W2/W3:
+[W2] 12:30:53.724732 → nhận ev-34d6942dfb7d26ba-004 [GIAO LẠI]: student.enrolled, SV SV004, học phần CS102

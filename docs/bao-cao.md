@@ -6,9 +6,9 @@
 
 | Thành viên | Mã sinh viên | Vai trò chính |
 |---|---|---|
-| [Họ tên] Đăng | [MSSV] | Kiến trúc, backend Go (RabbitMQ, consumer, idempotent, outbox, verify), triển khai VPS, CI/CD |
-| [Họ tên] Đức | [MSSV] | Trang web demo Next.js, deploy giao diện lên Vercel, phần trình diễn |
-| [Họ tên] Hùng | [MSSV] | Kiểm thử T1–T13 và minh chứng, phần lý thuyết, Postman/trang quản trị RabbitMQ |
+| Phạm Hải Đăng | [MSSV] | Kiến trúc, backend Go (RabbitMQ, consumer, idempotent, outbox, verify), triển khai VPS, CI/CD |
+| Phạm Minh Đức | [MSSV] | Trang web demo Next.js, kết nối Dashboard, phần trình diễn |
+| Nguyễn Việt Hùng | [MSSV] | Kiểm thử T1–T13 và minh chứng, phần lý thuyết, Postman/trang quản trị RabbitMQ |
 
 - Mã nguồn backend: <https://github.com/DANG-PH/thht-27> · Giao diện: <https://github.com/DANG-PH/thht-27-fe>
 - Demo trực tuyến: <https://thht27.dangpham.id.vn>
@@ -61,12 +61,12 @@ Dùng **message broker RabbitMQ** làm trung gian; Academic phát sự kiện m�
 | Cùng một thông điệp chỉ một worker xử lý (khi thành công) | Ack thủ công; `cmd/verify` đối chiếu cả nhật ký lẫn CSDL hóa đơn | T1, T2, T11 |
 | Subscriber nhận sự kiện **theo đăng ký của mình** | Mỗi subscriber bind một mẫu khác nhau: `student.*`, `#`, `student.enrolled` | T10 |
 | Bổ sung subscriber không sửa mã publisher | `cmd/audit-sub` thêm ở commit riêng, không đổi file nào của Academic | T6 |
-| Ít nhất một tình huống lỗi | Worker chết (trước/sau khi xử lý), sai hợp đồng → DLQ, subscriber tắt, broker khởi động lại, broker ngừng hẳn | T2, T3, T5, T8, T11, T12, T13 |
+| Mở rộng: thử tình huống lỗi | Worker chết (trước/sau khi xử lý), sai hợp đồng → DLQ, subscriber tắt, broker khởi động lại, broker ngừng hẳn | T2, T3, T5, T8, T11, T12, T13 |
 
 ### 1.3. Phạm vi
 
 - Mô hình thử nghiệm nhỏ, chạy được trên một máy và trên VPS, chạy lại được bằng một lệnh (`scripts/e2e.sh`).
-- **Dữ liệu giả lập**: 12 lượt đăng ký trong `data/enrollments.csv`, không dùng dữ liệu cá nhân thật.
+- **Dữ liệu giả lập**: 12 lượt đăng ký cho 3 sinh viên × 4 học phần trong `data/enrollments.csv`. Tên hiển thị là ba thành viên nhóm: Phạm Hải Đăng, Nguyễn Việt Hùng, Phạm Minh Đức. Mã SV001–SV003 là mã demo, không phải MSSV thật; đăng ký và học phí là dữ liệu mẫu.
 - Nghiệp vụ trong từng ứng dụng được giản lược; trọng tâm là cơ chế trao đổi thông điệp và độ tin cậy.
 
 ---
@@ -282,7 +282,7 @@ Khai báo trong RabbitMQ là *idempotent*; mọi khai báo đi qua `internal/inf
   "schema_version": 1,
   "occurred_at": "2026-11-30T05:00:00Z",
   "student_id": "SV001",
-  "full_name": "Nguyễn Văn An",
+  "full_name": "Phạm Hải Đăng",
   "course_id": "TH301",
   "course_name": "Nhập môn tích hợp hệ thống",
   "credits": 3,
@@ -456,7 +456,7 @@ Yêu cầu: Docker, Go ≥ 1.25, Node.js ≥ 20.9. Chạy lại từ đầu: `sc
 
 ### 5.2. Ma trận yêu cầu – kiểm thử tích hợp (bản lịch sử)
 
-Tên Game trong bảng và các log liên kết là tên subscriber tại thời điểm chạy. Bản hiện tại thay bằng Enrollment Audit; chưa dùng kết quả cũ để khẳng định E2E của bản mới.
+Tên Game trong bảng và các log liên kết là tên subscriber tại thời điểm chạy. Bản hiện tại thay bằng Enrollment Audit. Minh chứng mới ngày 04/12/2026 nằm ở mục cập nhật bên dưới; không dùng kết quả cũ để khẳng định E2E của bản mới.
 
 Chạy bằng `scripts/e2e.sh` với **RabbitMQ 4.1.8 thật trên VPS**, ngày 30/11/2026; **14/14 ca đạt ở bản chạy ngày 30/11/2026** ([summary.txt](evidence/summary.txt)).
 
@@ -595,7 +595,7 @@ T9: 12 sự kiện × 500 ms, 1 worker mất 6,4 s, 3 worker mất 2,3 s – nha
 | Thành viên | Phụ trách | Sản phẩm |
 |---|---|---|
 | Đăng | Kiến trúc tổng thể; `internal/*`, các chương trình Go; idempotent, outbox, tự kết nối lại; `verify`; VPS, nginx, HTTPS, pm2, CI/CD | Mã nguồn backend, mục 3 và 6 của báo cáo |
-| Đức | Trang web Next.js (repo `thht-27-fe`); deploy giao diện lên Vercel; kịch bản trình diễn | Trang web, mục 3.11, ảnh minh họa |
+| Đức | Trang web Next.js (repo `thht-27-fe`); kết nối dữ liệu Dashboard; kịch bản trình diễn | Trang web, mục 3.11, ảnh minh họa |
 | Hùng | Chạy và giải thích T1–T13; minh chứng `docs/evidence`; Postman; trang quản trị RabbitMQ; phần lý thuyết | Mục 2 và 5 của báo cáo, bộ minh chứng |
 
 Mỗi thành viên có tài liệu học riêng để hiểu toàn bộ luồng, không chỉ phần mình làm.
@@ -630,4 +630,7 @@ Mỗi thành viên có tài liệu học riêng để hiểu toàn bộ luồng,
 - Subscriber bổ sung là **Enrollment Audit** (`cmd/audit-sub`, `audit.events`, binding `student.enrolled`): chỉ ghi nhận đăng ký mới, không phải sổ theo dõi trạng thái hiện tại. Hủy không tạo dòng mới.
 - Dữ liệu Ready/Unacked/Consumers là số liệu toàn hệ thống; bảng kết quả và log được lọc theo lần thử.
 - Các bảng nghiệp vụ Pub/Sub là trình chiếu hoạt động từ log; Finance subscriber ghi nhận nghĩa vụ học phí qua log, chưa phải ứng dụng kế toán hoàn chỉnh.
-- Minh chứng T1–T13 hiện có thuộc bản lịch sử. Không đổi tên service bên trong log cũ; chạy lại script với RabbitMQ thật trước buổi bảo vệ để tạo bằng chứng cho bản mới.
+- Minh chứng ngay trong `docs/evidence/` thuộc bản lịch sử. Không đổi tên service bên trong log cũ. Bản mới được kiểm thử lại ngày 04/12/2026: **14/14 ca đạt với RabbitMQ 4.1.8 thật**. Xem [tổng hợp mới](evidence/2026-12-04-audit/summary.txt) và [nguồn/cách chạy](evidence/2026-12-04-audit/README.md). T6 chứng minh thêm Audit không sửa publisher; T10 chứng minh Audit không nhận hủy.
+- Kiểm thử chạy trong container, volume, checkout và cổng riêng trên VPS; không dừng broker production. Đã dọn tài nguyên thử nghiệm sau khi thu minh chứng.
+- Finance Pub/Sub hiện từng sự kiện đăng ký/hủy của lần thử. Analytics hiện số lượt và biến động (+đăng ký/−hủy), không suy diễn tổng số sinh viên đang học. Thông báo hủy không khẳng định đã hoàn tiền.
+- Kiểm thử frontend: **13/13 ca hồi quy**, TypeScript và build production đạt. Giao diện mới đã triển khai trên VPS; GitHub Actions kiểm tra build/test, bước deploy tự động còn bỏ qua vì thiếu secrets VPS.

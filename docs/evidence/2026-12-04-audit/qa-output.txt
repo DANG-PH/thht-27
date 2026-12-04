@@ -1,0 +1,74 @@
+
+[1m== Chuẩn bị: RabbitMQ sạch, CSDL Finance sạch, build các chương trình[0m
+ Network thht27qa_06ca4js_default Creating 
+ Network thht27qa_06ca4js_default Created 
+ Volume thht27qa_06ca4js_rabbitmq-data Creating 
+ Volume thht27qa_06ca4js_rabbitmq-data Created 
+ Container thht27qa_06ca4js-rabbitmq Creating 
+ rabbitmq Your kernel does not support swap limit capabilities or the cgroup is not mounted. Memory limited without swap. 
+ Container thht27qa_06ca4js-rabbitmq Created 
+ Container thht27qa_06ca4js-rabbitmq Starting 
+ Container thht27qa_06ca4js-rabbitmq Started 
+ Container thht27qa_06ca4js-rabbitmq Waiting 
+ Container thht27qa_06ca4js-rabbitmq Healthy 
+  (không có Go – dùng bin/ build sẵn)
+
+[1m== T1 – Kịch bản (i): 3 worker chia tải 12 sự kiện[0m
+  → T1: ĐẠT
+
+[1m== T2 – Lỗi: W1 chết khi đang xử lý thông điệp thứ 2[0m
+  → T2: ĐẠT
+
+[1m== T3 – Lỗi: thông điệp sai hợp đồng vào dead-letter queue[0m
+  → T3: ĐẠT
+
+[1m== T7 + T8 – Gửi khi chưa có worker, rồi khởi động lại RabbitMQ[0m
+  → T7: ĐẠT
+  → T8: ĐẠT
+
+[1m== T9 – Thời gian xử lý 12 sự kiện: 1 worker so với 3 worker[0m
+  → T9: ĐẠT
+
+[1m== T11a – Worker chết SAU khi lập hóa đơn, TRƯỚC khi ack – KHÔNG idempotent[0m
+  → T11a: ĐẠT
+
+[1m== T11b – Như T11a nhưng CÓ idempotent consumer[0m
+  → T11b: ĐẠT
+
+[1m== T12 – RabbitMQ khởi động lại khi worker đang chạy: worker tự kết nối lại[0m
+  → T12: ĐẠT
+
+[1m== T13 – RabbitMQ ngừng: Academic vẫn nhận đăng ký (Transactional Outbox), broker sống lại thì gửi bù[0m
+  → T13: ĐẠT
+
+[1m== T4 – Kịch bản (ii): Finance, Notification, Analytics mỗi bên một bản sao[0m
+  → T4: ĐẠT
+
+[1m== T5 – Notification tạm tắt rồi bật lại[0m
+  → T5: ĐẠT
+
+[1m== T6 – Thêm Nhật ký đăng ký mới subscriber, không sửa Academic[0m
+  → T6: ĐẠT
+
+[1m== T10 – Mỗi subscriber nhận theo ĐĂNG KÝ của mình (student.enrolled / student.dropped)[0m
+  → T10: ĐẠT
+
+[1m== Kiểm thử đơn vị[0m
+  (không có Go – kiểm thử đơn vị chạy ở máy cá nhân / CI: make test)
+TÓM TẮT KIỂM THỬ – 2026-12-04 12:33:38 +07 – máy: kien22
+bin/ build sẵn bằng Go 1.25.0, RabbitMQ 4.1.8
+
+T1   ĐẠT     Một queue, 3 worker cùng chia tải: mỗi sự kiện đúng một worker xử lý (lần gửi 565548a293a62958)
+T2   ĐẠT     Worker chết khi chưa ack: thông điệp được giao lại, vẫn xử lý đúng một lần (lần gửi 34d6942dfb7d26ba)
+T3   ĐẠT     Thông điệp sai hợp đồng bị từ chối, nằm trong academic.dead-letter (lần gửi baf5e79ccae3e7fb)
+T7   ĐẠT     Gửi khi chưa có worker: thông điệp chờ trong queue (lần gửi b4cdc05933dfa832)
+T8   ĐẠT     RabbitMQ khởi động lại: 5 thông điệp còn nguyên, worker xử lý đủ (lần gửi b4cdc05933dfa832)
+T9   ĐẠT     Thêm worker giảm thời gian xử lý: 1 worker 6.2s, 3 worker 2.4s
+T11a ĐẠT     Không idempotent: thông điệp giao lại bị LẬP TRÙNG hóa đơn (verify phát hiện từ CSDL) – đúng như dự đoán
+T11b ĐẠT     Idempotent: lần giao lại bị nhận ra theo event_id, mỗi sự kiện đúng 1 hóa đơn
+T12  ĐẠT     Broker khởi động lại: worker tự kết nối lại, không cần khởi động lại tiến trình (lần gửi 5d88d85871cf881a)
+T13  ĐẠT     Broker ngừng: Academic vẫn nhận đăng ký (HTTP 202, outbox giữ 4 sự kiện), broker sống lại thì gửi bù đủ (lần gửi 5758caf5cea37d5e)
+T4   ĐẠT     Pub/Sub: cùng một sự kiện tới cả ba subscriber (lần gửi 2b5b5e461f4e161e)
+T5   ĐẠT     Subscriber tạm tắt: queue riêng giữ 5 thông điệp, bật lại nhận đủ (lần gửi 095a7223e4379ce3)
+T6   ĐẠT     Thêm subscriber mới không sửa publisher; nhận sự kiện mới, không nhận sự kiện cũ (lần gửi 92dc51f2f737b573)
+T10  ĐẠT     student.dropped tới Finance/Notification/Analytics, KHÔNG tới Nhật ký đăng ký mới (binding student.enrolled) (lần gửi a87e43f33e55f3f7)

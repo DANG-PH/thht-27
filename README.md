@@ -208,7 +208,7 @@ Chứng chỉ: certbot `--webroot` với cấu hình riêng `/etc/letsencrypt/th
 Giao diện nằm ở repo riêng <https://github.com/DANG-PH/thht-27-fe> (người làm FE sở hữu). Repo này không chứa mã giao diện:
 
 - **Trên VPS:** `make release` / `make deploy` tự tải nhánh `main` của `thht-27-fe` về `.fe/`, build rồi đóng gói cùng backend. FE vừa sửa xong muốn lên VPS: chạy lại `make deploy` (hoặc *Run workflow* ở tab Actions). Build từ bản đang sửa trên máy: `make release FE_DIR=../thht-27-fe`.
-- **Trên Vercel:** import `thht-27-fe` (Root Directory `./`), biến `NEXT_PUBLIC_API_URL = https://thht27.dangpham.id.vn`. Trình duyệt gọi thẳng `https://thht27.dangpham.id.vn/api/*` (Dashboard có CORS). Vercel chỉ cho **chủ repo** import repo thuộc tài khoản cá nhân, nên repo FE phải nằm ở tài khoản của người deploy (chuyển quyền sở hữu hoặc fork). Chi tiết: README của `thht-27-fe`.
+- **Trên Vercel:** import `thht-27-fe` (Root Directory `./`), biến `NEXT_PUBLIC_API_URL = https://thht27.dangpham.id.vn`. Trình duyệt gọi thẳng `https://thht27.dangpham.id.vn/api/*` (Dashboard có CORS). Đây là phương án tùy chọn; bản demo chính đang chạy trên VPS. Tài khoản Vercel cần quyền truy cập repo FE. Chi tiết: README của `thht-27-fe`.
 
 ## Viết một subscriber mới
 

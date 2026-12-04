@@ -1,0 +1,67 @@
+# T9 – 12 sự kiện, mỗi sự kiện xử lý 500ms; đo từ lúc bắt đầu gửi tới khi verify ĐẠT
+# Chạy lúc: 2026-12-04 12:31:38 +07
+
+=== 1 worker
+$ go run ./cmd/verify -scenario work -run 0a71b5b7f3776ac9
+KỊCH BẢN (i) – MESSAGE QUEUE – lần gửi 0a71b5b7f3776ac9: 12 sự kiện hợp lệ, 0 sai hợp đồng
+
+EVENT ID                 HÓA ĐƠN TRONG CSDL  ACK XONG BỞI  DIỄN BIẾN (nhật ký)
+ev-0a71b5b7f3776ac9-001  1 (W1)              W1            W1:received → W1:processed
+ev-0a71b5b7f3776ac9-002  1 (W1)              W1            W1:received → W1:processed
+ev-0a71b5b7f3776ac9-003  1 (W1)              W1            W1:received → W1:processed
+ev-0a71b5b7f3776ac9-004  1 (W1)              W1            W1:received → W1:processed
+ev-0a71b5b7f3776ac9-005  1 (W1)              W1            W1:received → W1:processed
+ev-0a71b5b7f3776ac9-006  1 (W1)              W1            W1:received → W1:processed
+ev-0a71b5b7f3776ac9-007  1 (W1)              W1            W1:received → W1:processed
+ev-0a71b5b7f3776ac9-008  1 (W1)              W1            W1:received → W1:processed
+ev-0a71b5b7f3776ac9-009  1 (W1)              W1            W1:received → W1:processed
+ev-0a71b5b7f3776ac9-010  1 (W1)              W1            W1:received → W1:processed
+ev-0a71b5b7f3776ac9-011  1 (W1)              W1            W1:received → W1:processed
+ev-0a71b5b7f3776ac9-012  1 (W1)              W1            W1:received → W1:processed
+
+Phân tải (theo ack):
+  W1     12 sự kiện
+
+Theo nhật ký – xử lý thành công đúng 1 lần: 12/12
+Chưa được xử lý: –
+Xử lý nhiều hơn 1 lần: –
+Được RabbitMQ giao lại: –
+Nhận trùng, bị chặn nhờ idempotent (event_id đã xử lý): –
+Theo CSDL Finance – sự kiện có đúng 1 hóa đơn: 12/12
+Hóa đơn trùng hoặc thiếu: –
+
+KẾT LUẬN: ĐẠT – mỗi thông điệp được xử lý thành công đúng một lần.
+=== 3 worker
+$ go run ./cmd/verify -scenario work -run d5e4fbebc13ac511
+KỊCH BẢN (i) – MESSAGE QUEUE – lần gửi d5e4fbebc13ac511: 12 sự kiện hợp lệ, 0 sai hợp đồng
+
+EVENT ID                 HÓA ĐƠN TRONG CSDL  ACK XONG BỞI  DIỄN BIẾN (nhật ký)
+ev-d5e4fbebc13ac511-001  1 (W2)              W2            W2:received → W2:processed
+ev-d5e4fbebc13ac511-002  1 (W1)              W1            W1:received → W1:processed
+ev-d5e4fbebc13ac511-003  1 (W3)              W3            W3:received → W3:processed
+ev-d5e4fbebc13ac511-004  1 (W2)              W2            W2:received → W2:processed
+ev-d5e4fbebc13ac511-005  1 (W3)              W3            W3:received → W3:processed
+ev-d5e4fbebc13ac511-006  1 (W1)              W1            W1:received → W1:processed
+ev-d5e4fbebc13ac511-007  1 (W2)              W2            W2:received → W2:processed
+ev-d5e4fbebc13ac511-008  1 (W3)              W3            W3:received → W3:processed
+ev-d5e4fbebc13ac511-009  1 (W1)              W1            W1:received → W1:processed
+ev-d5e4fbebc13ac511-010  1 (W2)              W2            W2:received → W2:processed
+ev-d5e4fbebc13ac511-011  1 (W3)              W3            W3:received → W3:processed
+ev-d5e4fbebc13ac511-012  1 (W1)              W1            W1:received → W1:processed
+
+Phân tải (theo ack):
+  W1     4 sự kiện
+  W2     4 sự kiện
+  W3     4 sự kiện
+
+Theo nhật ký – xử lý thành công đúng 1 lần: 12/12
+Chưa được xử lý: –
+Xử lý nhiều hơn 1 lần: –
+Được RabbitMQ giao lại: –
+Nhận trùng, bị chặn nhờ idempotent (event_id đã xử lý): –
+Theo CSDL Finance – sự kiện có đúng 1 hóa đơn: 12/12
+Hóa đơn trùng hoặc thiếu: –
+
+KẾT LUẬN: ĐẠT – mỗi thông điệp được xử lý thành công đúng một lần.
+
+KẾT QUẢ ĐO: 1 worker = 6.2 giây, 3 worker = 2.4 giây

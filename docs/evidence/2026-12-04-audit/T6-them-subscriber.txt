@@ -1,0 +1,50 @@
+# T6 – Chạy thêm cmd/audit-sub (subscriber thứ tư), gửi 3 sự kiện
+# Chạy lúc: 2026-12-04 12:33:31 +07
+
+$ go run ./cmd/verify -scenario pubsub -run 92dc51f2f737b573
+KỊCH BẢN (ii) – PUBLISH/SUBSCRIBE – lần gửi 92dc51f2f737b573: 3 sự kiện hợp lệ, 0 sai hợp đồng
+
+EVENT ID                 LOẠI      analytics  audit  finance  notification
+ev-92dc51f2f737b573-001  enrolled  ✓          ✓      ✓        ✓
+ev-92dc51f2f737b573-002  enrolled  ✓          ✓      ✓        ✓
+ev-92dc51f2f737b573-003  enrolled  ✓          ✓      ✓        ✓
+
+Mỗi subscriber đã xử lý / số sự kiện khớp đăng ký của nó:
+  analytics      3/3   (binding "#")
+  audit          3/3   (binding "student.enrolled")
+  finance        3/3   (binding "student.*")
+  notification   3/3   (binding "student.*")
+  – không đăng ký loại sự kiện này: exchange không chép vào queue của subscriber đó
+  · subscriber tham gia SAU lần gửi: lúc publish chưa có queue của nó nên không có bản sao
+
+KẾT LUẬN: ĐẠT – mỗi subscriber nhận đủ một bản sao của đúng những sự kiện nó đăng ký.
+
+--- Lần gửi TRƯỚC khi có Nhật ký đăng ký mới (095a7223e4379ce3): cột audit phải là '· (chưa tham gia)' vì lúc đó chưa có queue audit.events
+$ go run ./cmd/verify -scenario pubsub -run 095a7223e4379ce3
+KỊCH BẢN (ii) – PUBLISH/SUBSCRIBE – lần gửi 095a7223e4379ce3: 5 sự kiện hợp lệ, 0 sai hợp đồng
+
+EVENT ID                 LOẠI      analytics  audit              finance  notification
+ev-095a7223e4379ce3-001  enrolled  ✓          · (chưa tham gia)  ✓        ✓
+ev-095a7223e4379ce3-002  enrolled  ✓          · (chưa tham gia)  ✓        ✓
+ev-095a7223e4379ce3-003  enrolled  ✓          · (chưa tham gia)  ✓        ✓
+ev-095a7223e4379ce3-004  enrolled  ✓          · (chưa tham gia)  ✓        ✓
+ev-095a7223e4379ce3-005  enrolled  ✓          · (chưa tham gia)  ✓        ✓
+
+Mỗi subscriber đã xử lý / số sự kiện khớp đăng ký của nó:
+  analytics      5/5   (binding "#")
+  audit          0/0   (binding "student.enrolled")
+  finance        5/5   (binding "student.*")
+  notification   5/5   (binding "student.*")
+  – không đăng ký loại sự kiện này: exchange không chép vào queue của subscriber đó
+  · subscriber tham gia SAU lần gửi: lúc publish chưa có queue của nó nên không có bản sao
+
+KẾT LUẬN: ĐẠT – mỗi subscriber nhận đủ một bản sao của đúng những sự kiện nó đăng ký.
+
+--- Log khởi động của Nhật ký đăng ký mới (queue mới tạo):
+[audit] 12:33:31.127706 sẵn sàng – queue riêng "audit.events" ← exchange "academic.events", binding "student.enrolled", ack thủ công [queue mới tạo: chỉ nhận sự kiện phát từ bây giờ]
+
+--- Commit thêm Nhật ký đăng ký mới chỉ thêm đúng file của Nhật ký đăng ký mới, không đụng file nào của Academic:
+90720a8 feat: add enrollment audit subscriber without changing publisher
+
+ cmd/audit-sub/main.go | 50 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 50 insertions(+)
