@@ -67,9 +67,11 @@ module.exports = {
       "-max-n", "50",
       "-send-per-minute", "30",
     ]),
-    goApp("W1", "finance-worker", ["-id", "W1"]),
-    goApp("W2", "finance-worker", ["-id", "W2"]),
-    goApp("W3", "finance-worker", ["-id", "W3"]),
+    // Mỗi tin giả lập 2 giây lập hóa đơn: 3 worker xử lý khoảng 1,5 tin/giây, nên bấm nhanh vài lần
+    // hoặc "Gửi 12 lượt" là thấy tin xếp hàng trong finance.work (1 giây thì hàng đợi rút quá nhanh, khó thấy).
+    goApp("W1", "finance-worker", ["-id", "W1", "-delay", "2s"]),
+    goApp("W2", "finance-worker", ["-id", "W2", "-delay", "2s"]),
+    goApp("W3", "finance-worker", ["-id", "W3", "-delay", "2s"]),
     goApp("finance", "finance-sub"),
     goApp("notification", "notification-sub"),
     goApp("analytics", "analytics-sub"),
