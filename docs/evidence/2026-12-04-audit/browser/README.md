@@ -17,3 +17,7 @@ Trang thật: https://thht27.dangpham.id.vn. Backend dữ liệu mẫu `50d5446`
 [Message Queue, 12 hóa đơn](message-queue-final.jpg) · [Pub/Sub, 4 ứng dụng](pubsub-team-desktop.jpg) · [Pub/Sub trên điện thoại](pubsub-team-mobile.jpg) · [Giới thiệu trên điện thoại](home-team-mobile.jpg).
 
 Ảnh chụp nguyên trang nên xem phóng to để đọc chi tiết. Đây là nghiệm thu thao tác có chọn lọc, không phải chứng nhận WCAG hay thay thế bộ E2E RabbitMQ riêng.
+
+## Bản hiển thị cuối
+
+Frontend `bfb7529`, backend checkout `d57fce2` đã triển khai lên VPS. Nghiệm thu lại run `d280d9627dfcfb70` vẫn đạt 12/12 hóa đơn; bảng ghi rõ đang xem trước 8/12 dòng và hướng dẫn xem toàn bộ event ID/JSON. [Ảnh bản đã phát hành](message-queue-shipped.jpg).
