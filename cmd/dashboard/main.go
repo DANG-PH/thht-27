@@ -3,6 +3,7 @@
 //	GET  /api/stream   Server-Sent Events: lịch sử + bản ghi mới từ logs/*.jsonl, số liệu queue và binding mỗi giây
 //	GET  /api/queues   số liệu queue và binding hiện tại (JSON)
 //	POST /api/send     chuyển tiếp yêu cầu gửi sang Academic (Academic chạy với -serve)
+//	GET  /api/dead-letters  các tin đang nằm trong hộp lỗi academic.dead-letter (đọc rồi trả lại, không lấy mất)
 //
 // Dashboard không publish hay consume thông điệp nào: nó đọc file log mà các service vốn đã ghi
 // và hỏi RabbitMQ Management API. Tắt dashboard không ảnh hưởng luồng tích hợp.
@@ -65,12 +66,17 @@ func main() {
 		client:      &http.Client{Timeout: 60 * time.Second},
 		maxN:        *maxN,
 		limit:       newLimiter(*perMinute),
+		mgmtURL:     *mgmtURL,
+		mgmtUser:    cfg.Mgmt.User,
+		mgmtPass:    cfg.Mgmt.Pass,
+		mgmtClient:  &http.Client{Timeout: 3 * time.Second},
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/stream", s.stream)
 	mux.HandleFunc("GET /api/queues", s.queues)
 	mux.HandleFunc("POST /api/send", s.send)
 	mux.HandleFunc("GET /api/catalog", s.catalog)
+	mux.HandleFunc("GET /api/dead-letters", s.deadLetters)
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
@@ -103,6 +109,11 @@ type server struct {
 	client      *http.Client // dùng để gọi Academic
 	maxN        int          // chặn trên số sự kiện một lần gửi (trang web không gửi được 1 triệu)
 	limit       *limiter     // nil = không giới hạn số lần gửi
+
+	// Management API, cho tab Hộp lỗi (xem deadletter.go).
+	mgmtURL, mgmtUser, mgmtPass string
+	mgmtClient                  *http.Client
+	dlq                         deadLetterCache
 }
 
 // stream giữ kết nối mở và đẩy sự kiện xuống trình duyệt theo chuẩn Server-Sent Events.
