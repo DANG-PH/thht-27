@@ -1,5 +1,6 @@
 """Regression checks for selecting real E2E cases; no Docker needed."""
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 from testlab import FILES, select_case
@@ -35,6 +36,13 @@ class SelectedCases(unittest.TestCase):
         self.assertEqual(select_case(self.script, 'all'), self.script)
         with self.assertRaises(ValueError):
             select_case(self.script, '../../.env')
+
+    def test_verdict_pipes_consume_all_output(self):
+        # A match can occur before verify finishes writing. An early-exit grep
+        # makes the producer get SIGPIPE under pipefail, despite a true match.
+        self.assertNotRegex(self.script, r'bin/verify[^\n]+\| grep -\w*q')
+        producer = 'import sys,time;print("  audit  0/0 ",flush=True);time.sleep(.03);print("notification: done",flush=True)'
+        subprocess.run(['bash','-o','pipefail','-c', '"$1" -c "$2" | grep -E "^  audit +0/0 " >/dev/null','test',sys.executable,producer],check=True)
 
 
 if __name__ == '__main__':

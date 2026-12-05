@@ -450,7 +450,8 @@ rc=$?
 	audit_commit=$(git log --diff-filter=A --format=%h -1 -- cmd/audit-sub 2>/dev/null)
 	[ -n "$audit_commit" ] && git show --stat --format='%h %s' "$audit_commit"
 } >>"$F" 2>&1
-bin/verify -scenario pubsub -run "$prev" 2>/dev/null | grep -Eq '^  audit +0/0 ' || rc=1
+# Read the whole pipe: grep -q can close early, SIGPIPE verify, and fail under pipefail.
+bin/verify -scenario pubsub -run "$prev" 2>/dev/null | grep -E '^  audit +0/0 ' >/dev/null || rc=1
 result T6 $rc "Thêm subscriber mới không sửa publisher; nhận sự kiện mới, không nhận sự kiện cũ (lần gửi $run)"
 
 # ---------------------------------------------------------------------------
@@ -469,8 +470,8 @@ wait_verify pubsub "$run_en" 20 "$F" >/dev/null
 wait_verify pubsub "$run" 20 "$F"
 rc=$?
 sleep 0.5
-bin/verify -scenario pubsub -run "$run" 2>/dev/null | grep -Eq '^  audit +0/0 ' || rc=1
-bin/verify -scenario pubsub -run "$run" 2>/dev/null | grep -Eq '^  analytics +2/2 ' || rc=1
+bin/verify -scenario pubsub -run "$run" 2>/dev/null | grep -E '^  audit +0/0 ' >/dev/null || rc=1
+bin/verify -scenario pubsub -run "$run" 2>/dev/null | grep -E '^  analytics +2/2 ' >/dev/null || rc=1
 grep -q "dropped" "$RUN/audit.out" && rc=1
 {
 	echo
