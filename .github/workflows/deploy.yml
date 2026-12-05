@@ -21,6 +21,9 @@ jobs:
       - name: go vet, go test
         run: make test
 
+      - name: Kiểm tra bộ chọn ca tích hợp
+        run: python3 -B scripts/test_testlab.py
+
       # Giao diện ở repo riêng (public): tải nhánh main về .fe/ để đóng gói cùng backend.
       - name: Tải giao diện từ thht-27-fe
         run: make fe

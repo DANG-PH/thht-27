@@ -1,0 +1,97 @@
+{
+  "case_runs": {
+    "T1": {
+      "job": "12966664a5d8a329",
+      "verdict": "pass",
+      "finished_at": 1796455326
+    },
+    "T10": {
+      "job": "12966664a5d8a329",
+      "verdict": "fail",
+      "finished_at": 1796455326
+    },
+    "T11a": {
+      "job": "12966664a5d8a329",
+      "verdict": "pass",
+      "finished_at": 1796455326
+    },
+    "T11b": {
+      "job": "12966664a5d8a329",
+      "verdict": "pass",
+      "finished_at": 1796455326
+    },
+    "T12": {
+      "job": "12966664a5d8a329",
+      "verdict": "pass",
+      "finished_at": 1796455326
+    },
+    "T13": {
+      "job": "12966664a5d8a329",
+      "verdict": "pass",
+      "finished_at": 1796455326
+    },
+    "T2": {
+      "job": "12966664a5d8a329",
+      "verdict": "pass",
+      "finished_at": 1796455326
+    },
+    "T3": {
+      "job": "12966664a5d8a329",
+      "verdict": "pass",
+      "finished_at": 1796455326
+    },
+    "T4": {
+      "job": "12966664a5d8a329",
+      "verdict": "pass",
+      "finished_at": 1796455326
+    },
+    "T5": {
+      "job": "12966664a5d8a329",
+      "verdict": "pass",
+      "finished_at": 1796455326
+    },
+    "T6": {
+      "job": "12966664a5d8a329",
+      "verdict": "pass",
+      "finished_at": 1796455326
+    },
+    "T7": {
+      "job": "12966664a5d8a329",
+      "verdict": "pass",
+      "finished_at": 1796455326
+    },
+    "T8": {
+      "job": "12966664a5d8a329",
+      "verdict": "pass",
+      "finished_at": 1796455326
+    },
+    "T9": {
+      "job": "12966664a5d8a329",
+      "verdict": "pass",
+      "finished_at": 1796455326
+    }
+  },
+  "error": null,
+  "finished_at": 1796455326,
+  "id": "12966664a5d8a329",
+  "phase": "Hoàn tất",
+  "results": {
+    "T1": "pass",
+    "T10": "fail",
+    "T11a": "pass",
+    "T11b": "pass",
+    "T12": "pass",
+    "T13": "pass",
+    "T2": "pass",
+    "T3": "pass",
+    "T4": "pass",
+    "T5": "pass",
+    "T6": "pass",
+    "T7": "pass",
+    "T8": "pass",
+    "T9": "pass"
+  },
+  "source_commit": "e0d3935567950a4f6a38d5331c7655eaf533f14b",
+  "started_at": 1796455102,
+  "status": "failed"
+}

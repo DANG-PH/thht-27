@@ -1,0 +1,49 @@
+# T10 – Gửi 3 sự kiện đăng ký rồi 2 sự kiện hủy; Nhật ký đăng ký mới chỉ đăng ký student.enrolled
+# Chạy lúc: 2026-12-05 14:30:44 +07
+
+--- Binding của exchange academic.events (lấy từ broker):
+academic.events  analytics.events     #
+academic.events  finance.events       student.*
+academic.events  notification.events  student.*
+academic.events  audit.events         student.enrolled
+
+$ go run ./cmd/verify -scenario pubsub -run d33e30e08d9af682
+KỊCH BẢN (ii) – PUBLISH/SUBSCRIBE – lần gửi d33e30e08d9af682: 3 sự kiện hợp lệ, 0 sai hợp đồng
+
+EVENT ID                 LOẠI      analytics  audit  finance  notification
+ev-d33e30e08d9af682-001  enrolled  ✓          ✓      ✓        ✓
+ev-d33e30e08d9af682-002  enrolled  ✓          ✓      ✓        ✓
+ev-d33e30e08d9af682-003  enrolled  ✓          ✓      ✓        ✓
+
+Mỗi subscriber đã xử lý / số sự kiện khớp đăng ký của nó:
+  analytics      3/3   (binding "#")
+  audit          3/3   (binding "student.enrolled")
+  finance        3/3   (binding "student.*")
+  notification   3/3   (binding "student.*")
+  – không đăng ký loại sự kiện này: exchange không chép vào queue của subscriber đó
+  · subscriber tham gia SAU lần gửi: lúc publish chưa có queue của nó nên không có bản sao
+
+KẾT LUẬN: ĐẠT – mỗi subscriber nhận đủ một bản sao của đúng những sự kiện nó đăng ký.
+$ go run ./cmd/verify -scenario pubsub -run 20059ae7e88f2610
+KỊCH BẢN (ii) – PUBLISH/SUBSCRIBE – lần gửi 20059ae7e88f2610: 2 sự kiện hợp lệ, 0 sai hợp đồng
+
+EVENT ID                 LOẠI     analytics  audit              finance  notification
+ev-20059ae7e88f2610-001  dropped  ✓          – (không đăng ký)  ✓        ✓
+ev-20059ae7e88f2610-002  dropped  ✓          – (không đăng ký)  ✓        ✓
+
+Mỗi subscriber đã xử lý / số sự kiện khớp đăng ký của nó:
+  analytics      2/2   (binding "#")
+  audit          0/0   (binding "student.enrolled")
+  finance        2/2   (binding "student.*")
+  notification   2/2   (binding "student.*")
+  – không đăng ký loại sự kiện này: exchange không chép vào queue của subscriber đó
+  · subscriber tham gia SAU lần gửi: lúc publish chưa có queue của nó nên không có bản sao
+
+KẾT LUẬN: ĐẠT – mỗi subscriber nhận đủ một bản sao của đúng những sự kiện nó đăng ký.
+
+--- Log của Nhật ký đăng ký mới không có sự kiện hủy nào (grep 'dropped' phải rỗng):
+0
+
+--- Finance nhận sự kiện hủy:
+[finance] 14:30:48.073236   hủy nghĩa vụ học phí: SV SV001 – TH301, hoàn 1350000 đ
+[finance] 14:30:48.088694   hủy nghĩa vụ học phí: SV SV002 – TH301, hoàn 1350000 đ

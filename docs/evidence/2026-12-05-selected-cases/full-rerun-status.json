@@ -1,0 +1,114 @@
+{
+  "case_runs": {
+    "T1": {
+      "job": "1b053d9035881baa",
+      "verdict": "pass",
+      "finished_at": 1796456191
+    },
+    "T10": {
+      "job": "1b053d9035881baa",
+      "verdict": "pass",
+      "finished_at": 1796456191
+    },
+    "T11a": {
+      "job": "1b053d9035881baa",
+      "verdict": "pass",
+      "finished_at": 1796456191
+    },
+    "T11b": {
+      "job": "1b053d9035881baa",
+      "verdict": "pass",
+      "finished_at": 1796456191
+    },
+    "T12": {
+      "job": "1b053d9035881baa",
+      "verdict": "pass",
+      "finished_at": 1796456191
+    },
+    "T13": {
+      "job": "1b053d9035881baa",
+      "verdict": "pass",
+      "finished_at": 1796456191
+    },
+    "T2": {
+      "job": "1b053d9035881baa",
+      "verdict": "pass",
+      "finished_at": 1796456191
+    },
+    "T3": {
+      "job": "1b053d9035881baa",
+      "verdict": "pass",
+      "finished_at": 1796456191
+    },
+    "T4": {
+      "job": "1b053d9035881baa",
+      "verdict": "pass",
+      "finished_at": 1796456191
+    },
+    "T5": {
+      "job": "1b053d9035881baa",
+      "verdict": "pass",
+      "finished_at": 1796456191
+    },
+    "T6": {
+      "job": "1b053d9035881baa",
+      "verdict": "pass",
+      "finished_at": 1796456191
+    },
+    "T7": {
+      "job": "1b053d9035881baa",
+      "verdict": "pass",
+      "finished_at": 1796456191
+    },
+    "T8": {
+      "job": "1b053d9035881baa",
+      "verdict": "pass",
+      "finished_at": 1796456191
+    },
+    "T9": {
+      "job": "1b053d9035881baa",
+      "verdict": "pass",
+      "finished_at": 1796456191
+    }
+  },
+  "error": null,
+  "finished_at": 1796456191,
+  "id": "1b053d9035881baa",
+  "phase": "Hoàn tất",
+  "requested_cases": [
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T5",
+    "T6",
+    "T7",
+    "T8",
+    "T9",
+    "T10",
+    "T11a",
+    "T11b",
+    "T12",
+    "T13"
+  ],
+  "results": {
+    "T1": "pass",
+    "T10": "pass",
+    "T11a": "pass",
+    "T11b": "pass",
+    "T12": "pass",
+    "T13": "pass",
+    "T2": "pass",
+    "T3": "pass",
+    "T4": "pass",
+    "T5": "pass",
+    "T6": "pass",
+    "T7": "pass",
+    "T8": "pass",
+    "T9": "pass"
+  },
+  "selection": "all",
+  "source_commit": "31d900e1f175ec26f2b85b19c3c95ec66b9eaeb4",
+  "started_at": 1796455969,
+  "status": "passed"
+}

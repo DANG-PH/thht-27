@@ -297,3 +297,12 @@ T6 do nhóm thực hiện trên **môi trường local/VM riêng mới**, khi Au
 ### Dựng báo cáo
 
 `python3 scripts/reportpdf.py` tạo `docs/bao-cao.pdf` từ Markdown và mẫu bìa trong `docs/assets/report-cover-template.pdf`. Cần reportlab, markdown, beautifulsoup4, pypdf và font Liberation Serif/DejaVu. Mục lục có số trang và link; sơ đồ vector không cần CDN hoặc font mạng. Mẫu bìa chỉ giữ hoa văn/logo từ PDF Hanni do nhóm cung cấp, không giữ nội dung/mã môn của Hanni.
+
+
+### Chạy lại từng ca
+
+Mở một ca trên trang Kiểm thử → **Chạy lại ca này**. API nhận JSON `{"case":"T6"}`; bỏ trường case hoặc dùng `all` để chạy cả bộ. Mã ca được whitelist. Mỗi lượt vẫn có broker/DB riêng; T6 tự chạy ba ứng dụng và gửi trước khi tạo Audit, T10 tự chuẩn bị Audit. Các điều kiện chuẩn bị có trong log nhưng không được tính thành ca được người dùng yêu cầu.
+
+Kết quả từng ca giữ tại `.testlab/cases.json` cùng job và thời điểm tương ứng. Chạy riêng T6 không xóa kết quả T1/T4/...; nhật ký được đọc theo cả `case` và `job`. Dòng tổng kết trên web chỉ thuộc lượt vừa chọn (1/1 hoặc 14/14), không gộp các lần chạy thành một bộ mới. Chặn chạy chồng; hết lượt có thể tiếp tục ca khác.
+
+Kiểm tra adapter chọn ca: `python3 -B scripts/test_testlab.py` (6 kiểm thử, không cần Docker). Cách chạy `all` giữ nguyên harness E2E.

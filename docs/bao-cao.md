@@ -585,7 +585,7 @@ Kiểm tra README và biến DASHBOARD_URL trước khi chạy web: Academic/Das
 
 ## 6.3. Một điểm chạy toàn bộ test
 
-Trên máy được cấu hình TESTLAB_ENABLED=1, mở trang 4 Kiểm thử và bấm **Chạy toàn bộ 14 ca**. Bộ test chạy lần lượt các kịch bản với broker thật trong môi trường riêng. Đóng tab không dừng job; mở lại nhận trạng thái trên máy chủ. Mỗi ca có cách thử, kết quả mong đợi và log; ca chưa chạy không tự đánh dấu đạt. Nếu máy chủ chưa bật lab, giao diện báo rõ và không cho bấm.
+Trên máy được cấu hình TESTLAB_ENABLED=1, mở trang 4 Kiểm thử và bấm **Chạy toàn bộ 14 ca**, hoặc mở một ca rồi bấm **Chạy lại ca này**. Bộ test chạy lần lượt các kịch bản với broker thật trong môi trường riêng. Đóng tab không dừng job; mở lại nhận trạng thái trên máy chủ. Mỗi ca có cách thử, kết quả mong đợi và log; ca chưa chạy không tự đánh dấu đạt. Nếu máy chủ chưa bật lab, giao diện báo rõ và không cho bấm.
 
 Trong môi trường dev, build bin/ trước, chạy Dashboard từ thư mục gốc với TESTLAB_ENABLED=1 và Docker sẵn sàng. Có thể chạy script testlab.py với mã lần chạy 16 ký tự hex do người vận hành tạo. Đây là công cụ test, không phải thành phần nghiệp vụ.
 
@@ -625,7 +625,7 @@ Người xem demo cần biết “tôi bấm gì, tin đi đâu, kết quả là
 
 Mỗi trang demo có một nút gửi lô mẫu làm hành động chính. Tự chọn/hủy học phần mở theo nhu cầu. Sơ đồ có nhãn bên gửi, trung gian và bên nhận; số tổng và kết quả từng lần gửi được ghi rõ phạm vi. Bảng ứng dụng dùng để xem hoạt động, không thay cho dữ liệu đối chiếu thật. Thuật ngữ tiếng Việt đứng trước, thuật ngữ môn học giữ ở phụ đề.
 
-Trang Kiểm thử mở ngay bộ test, một nút chạy và tiến độ. Danh sách chia ba nhóm: đúng đề riêng, ít nhất một lỗi theo yêu cầu chung, phần bổ sung về độ tin cậy. Mở từng ca mới thấy bước thử và expected result. “Kết quả lần gửi” là tab riêng cho dữ liệu demo, không bắt người dùng chọn model/run trước khi chạy bộ test. Cấu hình, hộp lỗi và nhật ký là lớp truy sâu.
+Trang Kiểm thử mở ngay bộ test, một nút chạy và tiến độ. Danh sách chia ba nhóm: đúng đề riêng, ít nhất một lỗi theo yêu cầu chung, phần bổ sung về độ tin cậy. Mỗi ca có bước thử, expected result và nút Chạy lại ca này. Ca riêng tự chuẩn bị điều kiện; giữ kết quả, thời điểm và log riêng. Tổng kết 1/1 hoặc 14/14 theo lượt. “Kết quả lần gửi” là tab riêng cho dữ liệu demo, không bắt người dùng chọn model/run trước khi chạy bộ test. Cấu hình, hộp lỗi và nhật ký là lớp truy sâu.
 
 ## 7.3. Màu sắc và chuyển động
 
@@ -679,11 +679,11 @@ Minh chứng của bản Audit ngày 04/12/2026 ở docs/evidence/2026-12-04-aud
 
 Nghiệm thu web 05/12 trước khi thêm lab: run MQ 72b1babc87c7e539 có 12 hóa đơn, Pub/Sub b90396c334e2d9f2 có 6 × 4 lượt xử lý, run hủy 24a0f6b64b2ce73e tới ba ứng dụng gốc và không tới Audit. Run lỗi 533f1def4dc9c35e bị từ chối, không có hóa đơn. Các bản ghi này có API và ảnh tại thư mục browser; là các lần thử riêng, không thay cho T6 thêm queue mới.
 
-Bộ chạy tập trung mới ngày **05/12/2026** đã hoàn tất **14/14 ca đạt**, job `f6e1eb220b3f1b6a`, source backend `a1003da19181dc402f83b16c12221b61dad24835`. Bắt đầu 09:56:49, kết thúc 10:00:39 (UTC+7), tổng 230 giây. T6 có hai SHA256 Academic giống nhau; log cho thấy Audit không nhận lượt trước khi queue được tạo và nhận đủ lượt mới. [Trạng thái máy chủ](evidence/2026-12-05-testlab/status.json), [nhật ký đầy đủ](evidence/2026-12-05-testlab/output.txt), [T6](evidence/2026-12-05-testlab/T6.txt), [T11a](evidence/2026-12-05-testlab/T11a.txt), [T11b](evidence/2026-12-05-testlab/T11b.txt). GUI hiển thị trạng thái máy chủ trả về; thiếu ca, job lỗi hoặc timeout không được coi là đạt đầy đủ.
+Bộ chạy tập trung ngày **05/12/2026** đã nghiệm thu lại **14/14 ca đạt**, job `1b053d9035881baa`, source harness `31d900e1f175ec26f2b85b19c3c95ec66b9eaeb4`. Từ 14:32:49 tới 14:36:31 (UTC+7), tổng 222 giây. Trước đó đã bấm chạy riêng T1, T4, T6 và T10, mỗi ca đạt 1/1. T6 có queue mới, không nhận sự kiện cũ và hai SHA256 Academic giống nhau. [Trạng thái](evidence/2026-12-05-selected-cases/full-rerun-status.json), [nhật ký đầy đủ](evidence/2026-12-05-selected-cases/full-rerun-output.txt), [T6](evidence/2026-12-05-selected-cases/full-rerun-T6.txt), [T10](evidence/2026-12-05-selected-cases/full-rerun-T10.txt). Các lượt riêng giữ log và thời điểm tương ứng; không gộp nhiều lượt thành một lần chạy cả bộ. Thiếu ca, job lỗi hoặc timeout không được coi là đạt đầy đủ.
 
-**Giao diện nghiệm thu sau khi chạy bộ đầy đủ:** một nút chạy, kết luận 14/14, thời điểm và đường dẫn nhật ký. Đây là ảnh chụp bản triển khai ngày 05/12/2026, không phải mockup.
+**Giao diện nghiệm thu sau khi chạy bộ đầy đủ:** mỗi ca có nút chạy riêng, thời điểm và nhật ký đúng lượt; cả bộ có kết luận 14/14. Đây là ảnh chụp bản triển khai ngày 05/12/2026, không phải mockup.
 
-![Trang kiểm thử tập trung sau lần chạy 14 ca](evidence/2026-12-05-testlab/browser/tests-desktop.jpg)
+![Trang kiểm thử tập trung sau lần chạy 14 ca](evidence/2026-12-05-selected-cases/browser/case-action-desktop.jpg)
 
 ## 8.4. Những gì kiểm thử chưa chứng minh
 
