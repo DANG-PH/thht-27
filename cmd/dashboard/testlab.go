@@ -67,6 +67,15 @@ func (lab *testLab) status(w http.ResponseWriter, r *http.Request) {
 }
 
 func (lab *testLab) start(w http.ResponseWriter, r *http.Request) {
+	origin := r.Header.Get("Origin")
+	allowed := os.Getenv("TESTLAB_ORIGIN")
+	if allowed == "" {
+		allowed = "https://thht27.dangpham.id.vn"
+	}
+	if origin != allowed && origin != "http://localhost:3000" {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Chỉ khởi động từ trang kiểm thử của dự án."})
+		return
+	}
 	if os.Getenv("TESTLAB_ENABLED") != "1" {
 		writeJSON(w, 503, map[string]string{"error": "Chưa bật môi trường kiểm thử riêng."})
 		return

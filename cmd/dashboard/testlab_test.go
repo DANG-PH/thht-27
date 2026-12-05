@@ -12,7 +12,9 @@ func TestLabDisabledDoesNotExecute(t *testing.T) {
 	t.Setenv("TESTLAB_ENABLED", "0")
 	lab := &testLab{root: t.TempDir()}
 	w := httptest.NewRecorder()
-	lab.start(w, httptest.NewRequest("POST", "/api/tests", nil))
+	req := httptest.NewRequest("POST", "/api/tests", nil)
+	req.Header.Set("Origin", "https://thht27.dangpham.id.vn")
+	lab.start(w, req)
 	if w.Code != 503 {
 		t.Fatalf("status %d", w.Code)
 	}
@@ -50,7 +52,9 @@ func TestLabReturnsRealEvidenceAndDoesNotStartDuplicate(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 	w = httptest.NewRecorder()
-	lab.start(w, httptest.NewRequest("POST", "/api/tests", nil))
+	req := httptest.NewRequest("POST", "/api/tests", nil)
+	req.Header.Set("Origin", "https://thht27.dangpham.id.vn")
+	lab.start(w, req)
 	if w.Code != 409 {
 		t.Fatalf("duplicate status %d", w.Code)
 	}
