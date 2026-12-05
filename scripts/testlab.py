@@ -31,7 +31,46 @@ FILES = {
 }
 
 
-def prepare(source: Path, sandbox: Path, job: str):
+def select_case(script: str, selected: str) -> str:
+    """Reuse real E2E cases, with only the setup needed by the selected case."""
+    if selected == 'all':
+        return script
+    if selected not in FILES:
+        raise ValueError('Unknown test case')
+    markers = list(re.finditer(r'^title "([^"\n]+)"', script, re.M))
+    blocks = {}
+    first = None
+    for i, marker in enumerate(markers):
+        match = re.match(r'(T\d+[ab]?)\b', marker[1])
+        if match:
+            first = marker.start() if first is None else first
+            blocks[match[1]] = script[marker.start():markers[i+1].start() if i+1 < len(markers) else len(script)]
+    if set(blocks) != set(FILES) - {'T8'}:
+        raise ValueError('E2E sections changed; review selected-case adapter')
+    header = script[:first]
+    helper = script[script.index('idem_case() {'):script.index('title "T11a')]
+    if selected in ('T11a', 'T11b'):
+        body = helper + blocks[selected]
+    elif selected in ('T5', 'T6', 'T10'):
+        # T6 needs a successful publication BEFORE Audit's queue exists.
+        body = blocks['T4'] + '\nprev=$run\n'
+        if selected == 'T5':
+            body += blocks['T5']
+        else:
+            body += blocks['T6']
+            if selected == 'T10':
+                body += blocks['T10']
+    elif selected == 'T8':
+        body = blocks['T7']  # T7 supplies the five pending messages.
+    elif selected == 'T7':
+        body = blocks['T7'].split('\nrestart_broker\n')[0]
+        body += '\nresult T7 "$( [ "$before" = "5" ] && echo 0 || echo 1 )" "Gửi khi chưa có worker: 5 tin chờ trong queue"\n'
+    else:
+        body = blocks[selected]
+    return header + body + '\nprintf "%s\\n" "${RESULTS[@]}" | tee "$EVID/summary.txt"\n'
+
+
+def prepare(source: Path, sandbox: Path, job: str, selected: str = 'all'):
     """Copy only test inputs; reject changed harness assumptions before running."""
     for name in ('scripts', 'rabbitmq', 'data'):
         shutil.copytree(source / name, sandbox / name)
@@ -50,6 +89,7 @@ def prepare(source: Path, sandbox: Path, job: str):
     # Preserve the real addition proof without copying the repository or secrets.
     script = script.replace('audit_commit=$(git log --diff-filter=A --format=%h -1 -- cmd/audit-sub 2>/dev/null)', 'audit_commit=')
     script = script.replace('[ -n "$audit_commit" ] && git show --stat --format=\'%h %s\' "$audit_commit"', 'echo "Publisher SHA256 before: $PUBLISHER_SHA256"; sha256sum bin/academic')
+    script = select_case(script, selected)
     (sandbox / 'scripts/e2e.sh').write_text(script)
     compose = (sandbox / 'docker-compose.yml').read_text().replace('nmtht-rabbitmq', 'thht27-testlab-' + job)
     compose = compose.replace('restart: unless-stopped', 'restart: "no"\n    mem_limit: 512m\n    cpus: 1.0\n    pids_limit: 256')
@@ -68,9 +108,13 @@ def prepare(source: Path, sandbox: Path, job: str):
 
 
 def main():
-    job = sys.argv[1] if len(sys.argv) == 2 else ''
+    job = sys.argv[1] if len(sys.argv) in (2, 3) else ''
+    selected = sys.argv[2] if len(sys.argv) == 3 else 'all'
     if not re.fullmatch(r'[a-f0-9]{16}', job):
         raise SystemExit('Expected generated job ID')
+    if selected != 'all' and selected not in FILES:
+        raise SystemExit('Unknown test case')
+    requested = list(FILES) if selected == 'all' else [selected]
     LAB.mkdir(exist_ok=True)
     with (LAB / 'lock').open('w') as lock:
         try:
@@ -80,7 +124,7 @@ def main():
         dest = LAB / job
         dest.mkdir(exist_ok=True)
         state = dict(id=job, status='running', phase='Chuẩn bị RabbitMQ riêng', started_at=int(time.time()),
-                     finished_at=None, results={}, error=None, source_commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip())
+                     finished_at=None, selection=selected, requested_cases=requested, results={}, error=None, source_commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip())
 
         def save():
             p = LAB / 'status.tmp'
@@ -95,7 +139,7 @@ def main():
         signal.signal(signal.SIGTERM, stop)
         signal.signal(signal.SIGINT, stop)
         try:
-            env = prepare(ROOT, sandbox, job)
+            env = prepare(ROOT, sandbox, job, selected)
             output = dest / 'output.txt'
             with output.open('w') as log:
                 child = subprocess.Popen(['bash', 'scripts/e2e.sh'], cwd=sandbox, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -105,7 +149,8 @@ def main():
                         raise TimeoutError('Bộ kiểm thử vượt quá 20 phút')
                     raw = output.read_text(errors='replace')
                     for code, verdict in re.findall(r'→ (T\d+[ab]?): (KHÔNG ĐẠT|ĐẠT)', raw):
-                        state['results'][code] = 'pass' if verdict == 'ĐẠT' else 'fail'
+                        if code in requested:
+                            state['results'][code] = 'pass' if verdict == 'ĐẠT' else 'fail'
                     phases = re.findall(r'== (.+?)\x1b', raw)
                     if phases:
                         state['phase'] = phases[-1].replace(' ==', '')
@@ -113,7 +158,8 @@ def main():
                     time.sleep(1)
             raw = output.read_text(errors='replace')
             for code, verdict in re.findall(r'→ (T\d+[ab]?): (KHÔNG ĐẠT|ĐẠT)', raw):
-                state['results'][code] = 'pass' if verdict == 'ĐẠT' else 'fail'
+                if code in requested:
+                    state['results'][code] = 'pass' if verdict == 'ĐẠT' else 'fail'
             evidence = sandbox / 'docs/evidence'
             for code, filename in FILES.items():
                 f = evidence / filename
@@ -121,9 +167,9 @@ def main():
                     shutil.copy2(f, dest / (code + '.txt'))
             if evidence.exists():
                 shutil.copytree(evidence, dest / 'evidence', dirs_exist_ok=True)
-            state['status'] = 'passed' if child.returncode == 0 and len(state['results']) == 14 and all(x == 'pass' for x in state['results'].values()) else 'failed'
-            if len(state['results']) != 14:
-                state['error'] = 'Chưa chạy đủ 14 ca; xem nhật ký bộ kiểm thử.'
+            state['status'] = 'passed' if child.returncode == 0 and len(state['results']) == len(requested) and all(x == 'pass' for x in state['results'].values()) else 'failed'
+            if len(state['results']) != len(requested):
+                state['error'] = 'Chưa chạy đủ ca đã chọn; xem nhật ký bộ kiểm thử.'
         except Exception as exc:
             state.update(status='failed', error=str(exc))
         finally:
