@@ -1,0 +1,60 @@
+[
+  {
+    "page": "1 Giới thiệu",
+    "action": {
+      "bottom": 586.866455078125,
+      "height": 46.796875,
+      "left": 16,
+      "right": 121.6171875,
+      "top": 540.069580078125,
+      "width": 105.6171875,
+      "x": 16,
+      "y": 540.069580078125
+    },
+    "historySelector": false,
+    "removedButtons": 0,
+    "scrollWidth": 305,
+    "width": 305
+  },
+  {
+    "page": "2 Message Queue",
+    "action": {
+      "bottom": 702.03125,
+      "height": 46,
+      "left": 52.5,
+      "right": 252.5,
+      "top": 656.03125,
+      "width": 200,
+      "x": 52.5,
+      "y": 656.03125
+    },
+    "historySelector": false,
+    "removedButtons": 0,
+    "scrollWidth": 305,
+    "width": 305
+  },
+  {
+    "page": "3 Publish/Subscribe",
+    "action": {
+      "bottom": 707.328125,
+      "height": 46,
+      "left": 52.5,
+      "right": 252.5,
+      "top": 661.328125,
+      "width": 200,
+      "x": 52.5,
+      "y": 661.328125
+    },
+    "historySelector": false,
+    "removedButtons": 0,
+    "scrollWidth": 305,
+    "width": 305
+  },
+  {
+    "page": "4 Bằng chứng",
+    "historySelector": true,
+    "removedButtons": 0,
+    "scrollWidth": 305,
+    "width": 305
+  }
+]

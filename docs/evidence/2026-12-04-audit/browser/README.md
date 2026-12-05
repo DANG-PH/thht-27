@@ -108,3 +108,34 @@ Nghiệm thu trên bản triển khai:
 Đối chiếu máy: [các lô thật](guided-live-run-check.json), [kích thước mobile](guided-mobile-check.json). Ảnh: [hai mô hình](guided-home-models.jpg), [MQ đang xử lý](guided-mq-sending.jpg); mobile [giới thiệu](guided-home-mobile.jpg), [MQ](guided-mq-mobile.jpg), [Pub/Sub](guided-pubsub-mobile.jpg), [bằng chứng](guided-evidence-mobile.jpg).
 
 14 ca FE hồi quy, TypeScript và production build đạt. Không chạy lại toàn bộ bộ E2E RabbitMQ trong lần sửa bố cục này; các lô browser/API trên là phép thử mới. Đây là tự rà theo tác vụ, chưa phải nghiên cứu usability với người dùng độc lập. Tham khảo [NN/g Progressive Disclosure](https://www.nngroup.com/articles/progressive-disclosure/) và [W3C Pause, Stop, Hide](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html).
+
+
+## 05/12/2026 — bỏ thao tác thừa và kiểm tra lại bốn trang
+
+Bản ứng dụng frontend `ecf7908a15c918d17566c6b71232537cf01e44e6`, Dashboard `1391826a2c2c71ab5ff65a9104b678feeadebc68` đã triển khai trên VPS bằng bản build đã kiểm tra. Bộ đếm, log, DLQ và CSDL giữ nguyên khi triển khai.
+
+Phản hồi cần giải quyết: “Tạm dừng để đọc” dễ bị hiểu là dừng worker; “Lưu bằng chứng” tải JSON nhưng không nói để làm gì. Hai thao tác này không phải yêu cầu Chủ đề 07. Bản mới bỏ cả hai, luôn cập nhật dữ liệu và giữ kết quả theo lần gửi. Không chỉ chuyển hai nút vào một mục ẩn khác.
+
+| Trang | Giữ để hiểu/chứng minh đề | Đã gọn lại |
+|---|---|---|
+| Giới thiệu | Bài toán, hai hình nguyên lý, đường dẫn thử từng mô hình | Bỏ tuyến hướng dẫn lặp với thanh điều hướng; tài liệu chỉ liên kết ở chân trang |
+| Message Queue | Gửi thử → sơ đồ → kết quả; bảng hóa đơn; thử lỗi | Bỏ lịch sử và truy event trùng ở trang demo; một link chuyển đúng run sang Bằng chứng |
+| Pub/Sub | Gửi lô, đăng ký/hủy, các queue và hoạt động ứng dụng | Cùng luồng chính với MQ; bỏ phần kể lại trùng nhật ký |
+| Bằng chứng | Chọn lịch sử, kết luận yêu cầu, Event ID, binding, DLQ, log | Chỉ một ô chọn theo loại tin/giờ, không còn hai nút hoặc mã run nội bộ nổi bật |
+
+Backend bổ sung tổng số đăng ký hợp lệ/hủy/tin lỗi cho từng run, đọc từ outbox. Tin malformed không cộng thêm vào đăng ký hợp lệ. Test SQL kiểm tra lô trộn và tách hai kịch bản. Đây là nhãn lịch sử, không thay đổi xử lý nghiệp vụ.
+
+Nghiệm thu trên web thật:
+
+- MQ run `72b1babc87c7e539`: 12 tin, publish đủ; W1/W2/W3 mỗi worker 4 tin; CSDL 12/12 event có đúng một hóa đơn. Link sang Bằng chứng giữ đúng run. Theo dõi event `…-001` cho thấy W2 nhận/xử lý và số hóa đơn thật là 1.
+- Pub/Sub run `8a732fd723c54c17`: 6 sự kiện, Finance/Notification/Analytics/Audit đều 6/6; tổng 24 lượt xử lý.
+- Hủy run `5469c3b9061528f9`: ba subscriber gốc 1/1, Audit 0/0. Lịch sử hiện “1 hủy” thay vì “1 tin”.
+- Chọn ca tin lỗi cũ `66f02ca6ec49d558`: lịch sử hiện “1 tin lỗi”, T3 đạt; không tạo thêm ca lỗi hoặc xóa DLQ để nghiệm thu giao diện.
+- 320×740: cả bốn trang clientWidth = scrollWidth = 305; không có hai nút đã bỏ trong DOM. Ô lịch sử chỉ ở Bằng chứng. Nút gửi mẫu MQ/Pub/Sub vẫn trong viewport đầu.
+- Bàn phím End/Home đổi tab; truy Event ID ở Bằng chứng. Chữ lớn bật/tắt, không tràn ngang desktop. Console không có lỗi trong phiên nghiệm thu.
+- Go vet/test, 14 test FE, TypeScript/build và CI của hai commit ứng dụng đều đạt. Bộ E2E RabbitMQ 14 ca ngày 04/12 giữ nguyên nguồn; không tuyên bố chạy lại toàn bộ trong lần tinh gọn này.
+- Ba PDF học và báo cáo đã đồng bộ cách thao tác mới, render để kiểm tra; mỗi tài liệu học 10 trang, báo cáo 26 trang. Không còn hướng dẫn dùng hai nút đã bỏ.
+
+Đối chiếu: [API của ba lô mới](2026-12-05-live-check.json), [kiểm tra mobile](2026-12-05-mobile-check.json). Ảnh: [Bằng chứng desktop](2026-12-05-evidence-desktop.jpg); mobile [Giới thiệu](2026-12-05-home-mobile.jpg), [MQ](2026-12-05-work-mobile.jpg), [Pub/Sub](2026-12-05-pubsub-mobile.jpg), [Bằng chứng](2026-12-05-evidence-mobile.jpg).
+
+Đây là tự nghiệm thu theo tác vụ, không phải nghiên cứu với người dùng độc lập hay cam kết điểm số.
