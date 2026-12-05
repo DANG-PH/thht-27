@@ -4,6 +4,7 @@ logs/
 state/
 bin/
 .run/
+.testlab/
 
 # Cấu hình bí mật trên VPS (mật khẩu RabbitMQ...). Phải nằm trong .gitignore để
 # `git reset --hard` khi deploy không ghi đè hay xóa mất.

@@ -31,6 +31,8 @@ const academicAddr = env.ACADEMIC_ADDR || "127.0.0.1:18027";
 const dashboardAddr = env.DASHBOARD_ADDR || "127.0.0.1:18028";
 
 const common = {
+  // Opt in only on a host with Docker and spare RAM for an isolated broker.
+  TESTLAB_ENABLED: env.TESTLAB_ENABLED || "0",
   AMQP_URL: `amqp://${encodeURIComponent(user)}:${encodeURIComponent(pass)}@127.0.0.1:${env.AMQP_PORT || 5672}/`,
   MGMT_URL: `http://127.0.0.1:${env.MGMT_PORT || 15672}`,
   MGMT_USER: user,

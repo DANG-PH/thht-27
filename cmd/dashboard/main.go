@@ -73,6 +73,13 @@ func main() {
 		academicDB:  cfg.AcademicDB, financeDB: cfg.FinanceDB, logDir: cfg.LogDir,
 	}
 	mux := http.NewServeMux()
+	root, err := os.Getwd()
+	if err != nil {
+		log.Fatal(err)
+	}
+	lab := &testLab{root: root}
+	mux.HandleFunc("GET /api/tests", lab.status)
+	mux.HandleFunc("POST /api/tests", lab.start)
 	mux.HandleFunc("GET /api/stream", s.stream)
 	mux.HandleFunc("GET /api/queues", s.queues)
 	mux.HandleFunc("GET /api/runs", s.runs)
