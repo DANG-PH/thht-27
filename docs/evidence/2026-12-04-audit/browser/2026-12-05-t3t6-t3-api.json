@@ -1,0 +1,27 @@
+{
+  "run": "533f1def4dc9c35e",
+  "event": {
+    "event_id": "ev-533f1def4dc9c35e-bad",
+    "event_type": "student.enrolled",
+    "student_id": "",
+    "course_id": "",
+    "malformed": true,
+    "created_at": 1796437324015,
+    "published_at": 1796437324038,
+    "invoice_count": 0
+  },
+  "rejects": [
+    {
+      "ts": "2026-12-05T09:22:04.039854542+07:00",
+      "service": "finance-worker",
+      "instance": "W1",
+      "scenario": "work",
+      "queue": "finance.work",
+      "event_id": "ev-533f1def4dc9c35e-bad",
+      "event_type": "student.enrolled",
+      "status": "rejected",
+      "note": "thiếu student_id\nthiếu course_id\ncredits phải lớn hơn 0"
+    }
+  ],
+  "checked_at": "2026-12-05T02:26:23.946788273Z"
+}

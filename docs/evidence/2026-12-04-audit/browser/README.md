@@ -139,3 +139,30 @@ Nghiệm thu trên web thật:
 Đối chiếu: [API của ba lô mới](2026-12-05-live-check.json), [kiểm tra mobile](2026-12-05-mobile-check.json). Ảnh: [Bằng chứng desktop](2026-12-05-evidence-desktop.jpg); mobile [Giới thiệu](2026-12-05-home-mobile.jpg), [MQ](2026-12-05-work-mobile.jpg), [Pub/Sub](2026-12-05-pubsub-mobile.jpg), [Bằng chứng](2026-12-05-evidence-mobile.jpg).
 
 Đây là tự nghiệm thu theo tác vụ, không phải nghiên cứu với người dùng độc lập hay cam kết điểm số.
+
+
+## 05/12/2026 — giảm thông tin lặp, chỉ rõ nơi thử T3/T6
+
+Frontend `96618b60da7ea4bd50e79f5742919099ffa3cff7` đã triển khai; checkout backend `597c9e4213a4ca13bad4d33842d270013f4255d4` cập nhật tài liệu, Dashboard giữ mã `1391826`.
+
+- Bốn trang dùng tên dễ hiểu: Giới thiệu → Chia việc → Gửi bản sao → Bằng chứng; thuật ngữ Message Queue/Publish/Subscribe vẫn có để đối chiếu đề. Hai trang demo chỉ ưu tiên gửi mẫu, sơ đồ, kết quả; phần tự chọn và bảng chi tiết mở theo nhu cầu. Bỏ khối lệnh thử lỗi máy chủ bị lặp ở hai trang.
+- Bằng chứng hiển thị **Kết quả của lần gửi này**. Không đánh dấu T6 “chưa thử” cho mỗi lần gửi thông thường. T3 có chế độ riêng, chỉ hiển thị yêu cầu phù hợp với ca tin sai, không lẫn kết quả thành công của lượt trước. Bỏ ba ô số liệu lặp ở trang bằng chứng, giữ kết luận và truy Event ID.
+- Mục **Thử lỗi T3 và thêm ứng dụng T6 ở đâu?** có hai đường dẫn cụ thể. T3 mở phép thử web và nút Gửi tin lỗi. T6 mở [quy trình dùng môi trường local/VM riêng](../../../../README.md#thu-t6): chạy ba subscriber gốc, sau đó tạo queue Audit mới và gửi đăng ký tiếp theo. Gửi thêm tin hoặc khởi động lại queue Audit cũ không chứng minh T6.
+- Khi T10 chưa có tin hủy, có đường dẫn mở thẳng mục tự chọn/hủy học phần. Sửa lỗi điều hướng từ chế độ T3 về trang thường: thanh menu dùng liên kết tải trang rõ ràng, không giữ nhầm biểu mẫu lỗi khi hash đã mất.
+
+### Nghiệm thu trên bản triển khai
+
+| Phép thử mới | Kết quả |
+|---|---|
+| T3 `533f1def4dc9c35e` | Gửi đúng một tin sai từ luồng hướng dẫn mới; W1 từ chối, CSDL có **0 hóa đơn**. Hộp lỗi tăng từ 2 lên 3, nhãn “Tin chủ động thử lỗi”, lý do thiếu student_id/course_id và credits không hợp lệ. Reload và sang Bằng chứng giữ đúng run. |
+| Pub/Sub `b90396c334e2d9f2` | 6 sự kiện, Finance/Notification/Analytics/Audit mỗi ứng dụng 6 lượt xử lý. |
+| Hủy `24a0f6b64b2ce73e` | 1 sự kiện, ba ứng dụng gốc mỗi bên 1 lượt, Audit không nhận; T4/T10 đạt. Mục hủy được mở từ đường dẫn hướng dẫn. |
+| Điều hướng | Từ Pub/Sub thử lỗi, bấm menu “3 Gửi bản sao” trở về nút Gửi 6 lượt và biểu mẫu thường; không còn giữ chế độ T3. |
+| Mobile 320×740 | Cả bốn trang và hướng dẫn T3/T6 mở rộng đều clientWidth = scrollWidth = 305 px. Không có nút Gửi tin lỗi hoặc khối lệnh lỗi trong luồng mặc định của hai trang demo. |
+| Console | Không có lỗi trong tab production nghiệm thu cuối. |
+
+14 kiểm thử hồi quy FE, TypeScript và production build đạt. Sau sửa điều hướng, typecheck/build và CI FE cuối đạt; CI backend tài liệu đạt. **Không chạy lại T6 hay bộ E2E RabbitMQ 14 ca trong lần này**; minh chứng E2E/T6 ngày 04/12 vẫn được liên kết đúng nguồn. Không xóa log, DLQ, CSDL hoặc dừng broker/worker khi triển khai; chỉ khởi động lại web.
+
+Báo cáo và ba PDF nội bộ đã đồng bộ tên màn hình, nơi chạy T3/T6. Báo cáo 26 trang, mỗi tài liệu học 10 trang; trang chung đã render kiểm tra và giống nhau giữa ba bản. Đây là tự nghiệm thu theo tác vụ, chưa phải usability test với người dùng độc lập.
+
+Đối chiếu: [API ba ca mới](2026-12-05-t3t6-live-check.json), [kích thước mobile](2026-12-05-t3t6-mobile-audit.json), [T3 trước gửi](2026-12-05-t3t6-t3-entry.jpg), [tin lỗi thực tế](2026-12-05-t3t6-t3-result.jpg), [hướng dẫn T3/T6](2026-12-05-t3t6-test-guide-desktop.jpg). Mobile: [Giới thiệu](2026-12-05-t3t6-mobile-home.jpg), [Chia việc](2026-12-05-t3t6-mobile-work.jpg), [Gửi bản sao](2026-12-05-t3t6-mobile-pubsub.jpg), [Bằng chứng](2026-12-05-t3t6-mobile-evidence.jpg), [hướng dẫn mở rộng](2026-12-05-t3t6-mobile-guide.jpg).

@@ -1,0 +1,33 @@
+[
+  {
+    "faultButtons": 0,
+    "page": "/",
+    "scrollWidth": 305,
+    "width": 305
+  },
+  {
+    "faultBlocks": 0,
+    "faultButtons": 0,
+    "page": "/message-queue",
+    "scrollWidth": 305,
+    "width": 305
+  },
+  {
+    "faultBlocks": 0,
+    "faultButtons": 0,
+    "page": "/pub-sub",
+    "scrollWidth": 305,
+    "width": 305
+  },
+  {
+    "faultButtons": 0,
+    "page": "/bang-chung",
+    "scrollWidth": 305,
+    "width": 305
+  },
+  {
+    "page": "/bang-chung?guide=open",
+    "scrollWidth": 305,
+    "width": 305
+  }
+]
