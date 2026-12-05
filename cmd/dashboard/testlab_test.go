@@ -1,12 +1,36 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestLabStartupFailureCannotReuseOldPass(t *testing.T) {
+	t.Setenv("TESTLAB_ENABLED", "1")
+	t.Setenv("PATH", t.TempDir())
+	root := t.TempDir()
+	dir := filepath.Join(root, ".testlab")
+	_ = os.MkdirAll(dir, 0700)
+	_ = os.WriteFile(filepath.Join(dir, "status.json"), []byte(`{"id":"abcdef0123456789","status":"passed","results":{"T6":"pass"}}`), 0600)
+	lab := &testLab{root: root}
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest("POST", "/api/tests", nil)
+	req.Header.Set("Origin", "https://thht27.dangpham.id.vn")
+	lab.start(w, req)
+	if w.Code != 503 {
+		t.Fatalf("status %d", w.Code)
+	}
+	data, _ := os.ReadFile(filepath.Join(dir, "status.json"))
+	var state map[string]any
+	_ = json.Unmarshal(data, &state)
+	if state["status"] != "failed" || state["id"] == "abcdef0123456789" {
+		t.Fatalf("reused previous verdict: %s", data)
+	}
+}
 
 func TestLabDisabledDoesNotExecute(t *testing.T) {
 	t.Setenv("TESTLAB_ENABLED", "0")

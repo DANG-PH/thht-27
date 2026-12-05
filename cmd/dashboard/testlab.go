@@ -109,14 +109,57 @@ func (lab *testLab) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	job := hex.EncodeToString(id)
+	// Publish the new job before spawning: an early Python/Docker startup
+	// failure must never expose the previous job's green verdict as this one.
+	dir := filepath.Join(lab.root, ".testlab")
+	state, _ := json.Marshal(map[string]any{"id": job, "status": "running", "phase": "Đang khởi động môi trường riêng", "started_at": time.Now().Unix(), "results": map[string]string{}})
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		writeJSON(w, 503, map[string]string{"error": "Không tạo được thư mục kiểm thử."})
+		return
+	}
+	if err := os.WriteFile(filepath.Join(dir, "status.tmp"), state, 0600); err != nil {
+		writeJSON(w, 503, map[string]string{"error": "Không lưu được trạng thái kiểm thử."})
+		return
+	}
+	if err := os.Rename(filepath.Join(dir, "status.tmp"), filepath.Join(dir, "status.json")); err != nil {
+		writeJSON(w, 503, map[string]string{"error": "Không lưu được trạng thái kiểm thử."})
+		return
+	}
 	cmd := exec.Command("python3", filepath.Join(lab.root, "scripts/testlab.py"), job)
 	cmd.Dir = lab.root
 	if err := cmd.Start(); err != nil {
+		lab.failUnfinished(job)
 		writeJSON(w, 503, map[string]string{"error": "Không khởi động được bộ kiểm thử."})
 		return
 	}
 	lab.running = true
 	lab.lastStart = time.Now()
-	go func() { _ = cmd.Wait(); lab.mu.Lock(); lab.running = false; lab.mu.Unlock() }()
+	go func() {
+		if cmd.Wait() != nil {
+			lab.failUnfinished(job)
+		}
+		lab.mu.Lock()
+		lab.running = false
+		lab.mu.Unlock()
+	}()
 	writeJSON(w, 202, map[string]string{"id": job, "status": "running"})
+}
+
+func (lab *testLab) failUnfinished(job string) {
+	path := filepath.Join(lab.root, ".testlab/status.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	var state map[string]any
+	if json.Unmarshal(data, &state) != nil || state["id"] != job || state["status"] != "running" {
+		return
+	}
+	state["status"] = "failed"
+	state["finished_at"] = time.Now().Unix()
+	state["error"] = "Tiến trình kiểm thử dừng trước khi hoàn tất. Cần kiểm tra máy chủ, chưa thể kết luận đạt."
+	data, _ = json.Marshal(state)
+	if os.WriteFile(path+".tmp", data, 0600) == nil {
+		_ = os.Rename(path+".tmp", path)
+	}
 }
