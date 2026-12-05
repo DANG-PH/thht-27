@@ -35,6 +35,9 @@ type runSummary struct {
 	Run       string `json:"run"`
 	Count     int    `json:"count"`
 	CreatedAt int64  `json:"created_at"`
+	Enrolled  int    `json:"enrolled"`
+	Dropped   int    `json:"dropped"`
+	Malformed int    `json:"malformed"`
 }
 
 type runEvent struct {
@@ -127,13 +130,17 @@ func (s *server) readRun(ctx context.Context, scenario, run string) (runPayload,
 	}
 	defer db.Close()
 	rows, err := db.QueryContext(ctx, `SELECT substr(event_id,4,instr(substr(event_id,4),'-')-1) AS run,
-		count(*), min(created_at) FROM outbox WHERE mode = ? GROUP BY run ORDER BY min(id) DESC LIMIT 50`, scenario)
+		count(*), min(created_at),
+        sum(CASE WHEN note = 'malformed' THEN 1 ELSE 0 END),
+        sum(CASE WHEN note != 'malformed' AND event_type = 'student.enrolled' THEN 1 ELSE 0 END),
+        sum(CASE WHEN note != 'malformed' AND event_type = 'student.dropped' THEN 1 ELSE 0 END)
+        FROM outbox WHERE mode = ? GROUP BY run ORDER BY min(id) DESC LIMIT 50`, scenario)
 	if err != nil {
 		return p, err
 	}
 	for rows.Next() {
 		var item runSummary
-		if err := rows.Scan(&item.Run, &item.Count, &item.CreatedAt); err != nil {
+		if err := rows.Scan(&item.Run, &item.Count, &item.CreatedAt, &item.Malformed, &item.Enrolled, &item.Dropped); err != nil {
 			rows.Close()
 			return p, err
 		}

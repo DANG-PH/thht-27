@@ -112,3 +112,38 @@ func TestRunEvidenceRejectsInvalidSelectors(t *testing.T) {
 		}
 	}
 }
+
+func TestRunHistoryNamesRegistrationCancellationAndFaultWithoutOverlappingCounts(t *testing.T) {
+	s := runFixture(t)
+	db, err := academicdb.Open(s.academicDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	messages := []academic.OutboxMessage{
+		{EventID: "ev-cafe-001", EventType: "student.enrolled", Mode: "pubsub", Body: []byte(`{}`), CreatedAt: time.Now()},
+		{EventID: "ev-cafe-002", EventType: "student.dropped", Mode: "pubsub", Body: []byte(`{}`), CreatedAt: time.Now()},
+		{EventID: "ev-cafe-003", EventType: "student.enrolled", Mode: "pubsub", Body: []byte(`{}`), Note: evidence.NoteMalformed, CreatedAt: time.Now()},
+	}
+	if err := db.SaveWithOutbox(context.Background(), nil, messages); err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.readRun(context.Background(), "pubsub", "cafe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Runs) != 1 {
+		t.Fatalf("wrong scenario history: %+v", p.Runs)
+	}
+	got := p.Runs[0]
+	if got.Count != 3 || got.Enrolled != 1 || got.Dropped != 1 || got.Malformed != 1 {
+		t.Fatalf("fault must not also count as registration: %+v", got)
+	}
+	p, err = s.readRun(context.Background(), "work", "abcd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Runs) != 1 || p.Runs[0].Enrolled != 2 || p.Runs[0].Malformed != 0 || p.Runs[0].Dropped != 0 {
+		t.Fatalf("wrong normal history: %+v", p.Runs)
+	}
+}

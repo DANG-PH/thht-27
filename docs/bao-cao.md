@@ -416,7 +416,18 @@ flowchart LR
 | Server-Sent Events | Dữ liệu một chiều; trình duyệt tự kết nối lại |
 | Dashboard có CORS, nginx chuyển `/api/*` thẳng tới Dashboard | Bản web deploy trên Vercel dùng chung API qua domain |
 
-Trang web có 4 trang, đọc theo thứ tự: **Giới thiệu** (trang mô phỏng gì, vì sao cần RabbitMQ, hai cách chuyển thông điệp); **Message Queue** và **Publish/Subscribe**, mỗi trang một cách chuyển tin, xếp theo đúng thứ tự xảy ra: bên trái là khung Phòng đào tạo để bấm Đăng ký / Hủy hoặc gửi nhiều lượt, bên phải là **sơ đồ luồng** và khung **"Kết quả xử lý"**, bên dưới là dữ liệu của các hệ thống nhận (hóa đơn của Finance; thông báo, thống kê, Enrollment Audit) và các tình huống lỗi có thể thử; **Bằng chứng**: chọn cách chuyển tin rồi xem bốn tab – *Kiểm tra yêu cầu* (mỗi yêu cầu của đề một dòng, kết luận ĐẠT / chưa đạt / đang chạy / chưa thử, mã T1–T10 trùng với bảng ở mục 5.2), *Cấu hình RabbitMQ* (queue, số chương trình đang đọc, binding – đọc thẳng từ broker), *Hộp lỗi* (nội dung các tin trong `academic.dead-letter` kèm queue đã từ chối và lý do) và *Nhật ký* (dòng log gốc). Trên sơ đồ, phần nằm trong RabbitMQ có khung bao riêng và ba cột được ghi rõ "Bên gửi · RabbitMQ · Bên nhận"; mỗi bản ghi nhật ký mới tạo một hình chạy đúng đường thông điệp. Mỗi hàng đợi hiện binding, số bên nhận đang kết nối và một dãy ô: **ô đặc là tin đang chờ**, **ô viền là tin đã giao cho bên nhận nhưng chưa ack**. Số liệu này lấy từ Management API; RabbitMQ mặc định chỉ lấy mẫu 5 giây một lần nên hàng đợi đã rút hết trước khi trang kịp hiện, vì vậy `rabbitmq/demo.conf` đặt lấy mẫu mỗi 1 giây (đo được: gửi một tin thì 1,3 giây sau Management API thấy, thay vì 4,2 giây). Trên VPS mỗi worker giả lập 2 giây cho một tin, nên khi gửi 12 lượt sẽ thấy 9 tin xếp hàng trong `finance.work` trong lúc cả 3 worker đều bận. Khung "Kết quả xử lý" liệt kê các bước của lần gửi đang chọn (Academic lưu → RabbitMQ xác nhận → bao nhiêu tin phải xếp hàng → hệ thống nào nhận, hệ thống nào không nhận và vì sao, có giao lại hay chặn trùng không), nội dung suy ra từ nhật ký. Giao diện **nền sáng, màu theo vai trò**: màu xanh dương cho bên gửi, hổ phách cho RabbitMQ, xanh ngọc cho bên nhận và đỏ cho lỗi; trạng thái vẫn có hình và chữ (● đăng ký, ○ hủy, ■ được giao lại, ✕ bị từ chối; ô đặc = chờ, ô viền = đang xử lý; ✓ kèm nhãn = đạt), nên vẫn đọc được khi in đen trắng hay chiếu máy chiếu kém; có chế độ trình chiếu (chữ to) và bản điện thoại.
+Trang web có bốn trang, chia theo việc người xem cần làm:
+
+1. **Giới thiệu:** bài toán đăng ký học phần và hai mô hình chuyển tin. Vai trò từng phần mềm và so sánh gọi trực tiếp mở khi cần.
+2. **Message Queue:** bấm Gửi 12 lượt → quan sát queue chung và ba worker → đọc kết quả, mở bảng hóa đơn để đối chiếu.
+3. **Publish/Subscribe:** gửi lô mẫu hoặc tự chọn đăng ký/hủy → quan sát các queue riêng → xem hoạt động của từng ứng dụng. Audit chỉ nhận đăng ký mới.
+4. **Bằng chứng:** chọn lần gửi theo loại tin và giờ; đọc kết luận từng yêu cầu, truy Event ID, xem binding, hộp lỗi và nhật ký. Các mã T1, T2… khớp bảng kiểm thử mục 5.2.
+
+**Đọc số liệu:** sơ đồ hiển thị tổng gửi/xử lý cộng dồn; Ready/Unacked/Consumers là trạng thái broker hiện tại. Kết quả và bảng nghiệp vụ chỉ thuộc lần gửi đang chọn. Mỗi queue có ô đặc cho tin chờ, ô viền cho tin đã giao nhưng chưa ack. Nguồn queue là RabbitMQ Management API, lấy mẫu mỗi giây trong cấu hình demo; mỗi worker trên VPS giả lập 2 giây/tin để quan sát chia tải.
+
+**Phân cấp thao tác:** trang 2–3 tập trung gửi, quan sát và kết quả; chọn lịch sử và truy từng Event ID ở Bằng chứng. Đã bỏ nút đóng băng hiển thị, tải JSON và phần kể lại trùng với nhật ký. Kiểm thử ít nhất một lỗi vẫn là yêu cầu chung, có hướng dẫn riêng; không dùng giao diện thay cho minh chứng backend.
+
+**Hình và chuyển động:** xanh dương cho gửi, hổ phách cho RabbitMQ, xanh ngọc cho nhận, đỏ cho lỗi; luôn có chữ/hình đi kèm. Gói tin trên sơ đồ thật chỉ xuất hiện từ log mới; hình trang chủ minh họa nguyên lý. Nút Hiệu ứng bật/tắt chuyển động, Chữ lớn phóng chữ khi trình bày. Tắt hiệu ứng không dừng xử lý hoặc cập nhật dữ liệu; có bố cục điện thoại.
 
 ---
 
@@ -623,7 +634,7 @@ Mỗi thành viên có tài liệu học riêng để hiểu toàn bộ luồng,
 
 ## Phụ lục: đối chiếu theo lần thử (bản cập nhật)
 
-- Trang demo giữ một `run_id` đã chọn, kể cả khi trình duyệt khác gửi sự kiện; có tạm dừng hiển thị và xuất bằng chứng JSON.
+- Trang demo giữ một `run_id` đã chọn, kể cả khi trình duyệt khác gửi sự kiện; chọn lại lần gửi và truy nhật ký ngay ở trang Bằng chứng.
 - Ba mốc riêng: Academic tiếp nhận (outbox) → RabbitMQ xác nhận publish → consumer xử lý/ack. HTTP 202 không có nghĩa bên nhận đã xử lý.
 - `GET /api/runs?scenario=work|pubsub&run=<id>` đọc danh sách sự kiện từ CSDL Academic ở chế độ chỉ đọc; kịch bản work đối chiếu số hóa đơn thật trong CSDL Finance. Endpoint trả kèm nhật ký đầy đủ của lần thử, không chỉ cửa sổ 3.000 bản ghi SSE.
 - Thiếu dữ liệu hoặc không đọc được Finance thì hiển thị chờ xác minh, không báo ĐẠT. Pub/Sub luôn yêu cầu Finance, Notification, Analytics; phát hiện nhận sai binding và xử lý thành công lặp.
@@ -635,7 +646,7 @@ Mỗi thành viên có tài liệu học riêng để hiểu toàn bộ luồng,
 - Finance Pub/Sub hiện từng sự kiện đăng ký/hủy của lần thử. Analytics hiện số lượt và biến động (+đăng ký/−hủy), không suy diễn tổng số sinh viên đang học. Thông báo hủy không khẳng định đã hoàn tiền.
 - Kiểm thử frontend: **14/14 ca hồi quy**, TypeScript và build production đạt. Giao diện mới đã triển khai trên VPS; GitHub Actions kiểm tra build/test, bước deploy tự động còn bỏ qua vì thiếu secrets VPS.
 
-- Rà lại cách trình bày: chọn kết quả của từng lần gửi bằng số tin và thời gian gửi; run ID nằm trong Chi tiết đối chiếu, URL và JSON. “Hoàn tất” thể hiện xử lý đủ lô đang xem; “Đạt” theo yêu cầu được trình bày ở Bằng chứng. Checklist tách nội dung riêng Chủ đề 07 và yêu cầu chung bắt buộc thử ít nhất một lỗi/ngoại lệ. Giữ đầy đủ Event ID ở ma trận và nhật ký để kiểm chứng.
+- Rà lại cách trình bày: chọn kết quả ở Bằng chứng bằng loại tin và thời gian gửi; mã run nội bộ giữ trong URL/API, Event ID thể hiện trong phần theo dõi và nhật ký. “Hoàn tất” thể hiện xử lý đủ lô đang xem; “Đạt” theo yêu cầu được trình bày ở Bằng chứng. Checklist tách nội dung riêng Chủ đề 07 và yêu cầu chung bắt buộc thử ít nhất một lỗi/ngoại lệ. Giữ đầy đủ Event ID ở ma trận và nhật ký để kiểm chứng.
 
 - Sơ đồ cả hai kịch bản hiện số cộng dồn từ toàn bộ nhật ký server; chọn lịch sử hoặc gửi lô mới không xóa bộ đếm. Khung kết quả và bảng nghiệp vụ vẫn đối chiếu riêng một lần gửi. API trả tổng độc lập cửa sổ SSE 3.000 bản ghi.
 - Hộp lỗi lấy lý do từ nhật ký của lần gửi gốc và nhận diện tin thử bằng bản ghi Academic, nên người xem biết vì sao tin thiếu dữ liệu được giữ lại. Không xóa tin DLQ khi xem.

@@ -251,3 +251,6 @@ Các minh chứng và ảnh ngày 30/11–04/12 trong `docs/evidence/` / `docs/i
 - Khung Kết quả xử lý và các bảng nghiệp vụ: lọc đúng lần gửi đang chọn, để đối chiếu không trùng/không thiếu. Chọn lô mới chỉ đổi phạm vi bằng chứng, không xóa dữ liệu.
 - DLQ chung cho hai kịch bản: giữ tin bị từ chối, kể cả ca chủ động gửi sai. API trả lý do từ log gốc và cờ tin thử từ Academic; không suy đoán chỉ theo đuôi ID. Tin thiếu mã sinh viên/học phần và tín chỉ âm không tạo hóa đơn.
 - Hướng dẫn chung của đề yêu cầu ít nhất một tình huống lỗi/ngoại lệ. Bản demo có ca Gửi tin lỗi → từ chối → DLQ và các ca lỗi khác trong bộ kiểm thử.
+
+
+Giao diện ưu tiên gửi thử → quan sát → đọc kết quả. Chọn lịch sử và truy từng Event ID ở trang Bằng chứng; lịch sử phân biệt đăng ký, hủy và ca tin lỗi theo dữ liệu outbox. Các nút đóng băng hiển thị và tải JSON đã bỏ; minh chứng vẫn xem trực tiếp qua web, API và bộ kiểm thử trong repo.
