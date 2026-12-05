@@ -254,3 +254,32 @@ Các minh chứng và ảnh ngày 30/11–04/12 trong `docs/evidence/` / `docs/i
 
 
 Giao diện ưu tiên gửi thử → quan sát → đọc kết quả. Chọn lịch sử và truy từng Event ID ở trang Bằng chứng; lịch sử phân biệt đăng ký, hủy và ca tin lỗi theo dữ liệu outbox. Các nút đóng băng hiển thị và tải JSON đã bỏ; minh chứng vẫn xem trực tiếp qua web, API và bộ kiểm thử trong repo.
+
+<a id="thu-t6"></a>
+### T6 — thử thêm ứng dụng ở đâu và cần thấy gì?
+
+T6 do nhóm thực hiện trên **môi trường local/VM riêng mới**, khi Audit chưa chạy và queue `audit.events` chưa tồn tại. Giữ Academic và ba subscriber gốc chạy xuyên suốt phép thử. Trang web chung hiện đã có Audit, nên một lượt gửi bình thường ở đó không tái hiện bước thêm ứng dụng.
+
+1. Khởi động ba subscriber gốc trên môi trường riêng:
+
+   ```bash
+   scripts/start-all.sh --core-only
+   ```
+
+   Mở frontend local nối đúng Dashboard của môi trường này (xem mục chạy demo). Gửi một lượt ở **Gửi bản sao / Publish/Subscribe**. Cần thấy Finance, Notification và Analytics nhận tin.
+
+2. Mở terminal thứ hai, thêm Audit và giữ terminal này chạy:
+
+   ```bash
+   bin/audit-sub -queue audit.events
+   ```
+
+   Log phải báo queue mới tạo. Queue cũ được bật lại chỉ là nhận bù, chưa chứng minh bước thêm subscription mới.
+
+3. Gửi một lượt đăng ký khác trong cùng môi trường. Lần này Audit cũng nhận cùng Event ID với ba ứng dụng gốc. Queue mới nhận sự kiện phát từ lúc nó được tạo; không có bản sao của sự kiện đã phát trước đó.
+
+4. Đối chiếu mã nguồn: Academic vẫn chỉ publish vào exchange, không thêm lời gọi Audit. Commit [90720a8](https://github.com/DANG-PH/thht-27/commit/90720a8) chỉ thêm file subscriber. [Minh chứng T6 trước/sau và log queue mới](docs/evidence/2026-12-04-audit/T6-them-subscriber.txt) đã được lưu từ lần chạy kiểm thử thật ngày 04/12/2026.
+
+**Cách trình bày trong 30 giây:** “Ban đầu có ba ứng dụng nhận tin. Em chạy thêm Audit; Audit tự tạo queue và đăng ký loại tin cần nhận. Gửi lại đăng ký mới thì có thêm Audit nhận, còn mã và tiến trình Academic giữ nguyên.”
+
+**T3 thử ngay trên web:** mở Bằng chứng → mục hướng dẫn T3/T6 → Mở phép thử T3 → Gửi tin lỗi. Cần thấy bị từ chối, không tạo hóa đơn; link trở lại Bằng chứng giữ đúng lần gửi để mở Hộp lỗi và xem lý do. Đây là ca cố ý gửi dữ liệu thiếu để kiểm thử.

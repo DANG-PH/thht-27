@@ -419,13 +419,13 @@ flowchart LR
 Trang web có bốn trang, chia theo việc người xem cần làm:
 
 1. **Giới thiệu:** bài toán đăng ký học phần và hai mô hình chuyển tin. Vai trò từng phần mềm và so sánh gọi trực tiếp mở khi cần.
-2. **Message Queue:** bấm Gửi 12 lượt → quan sát queue chung và ba worker → đọc kết quả, mở bảng hóa đơn để đối chiếu.
-3. **Publish/Subscribe:** gửi lô mẫu hoặc tự chọn đăng ký/hủy → quan sát các queue riêng → xem hoạt động của từng ứng dụng. Audit chỉ nhận đăng ký mới.
+2. **Chia việc (Message Queue):** bấm Gửi 12 lượt → quan sát queue chung và ba worker → đọc kết quả, mở bảng hóa đơn để đối chiếu.
+3. **Gửi bản sao (Publish/Subscribe):** gửi lô mẫu hoặc tự chọn đăng ký/hủy → quan sát các queue riêng → xem hoạt động của từng ứng dụng. Audit chỉ nhận đăng ký mới.
 4. **Bằng chứng:** chọn lần gửi theo loại tin và giờ; đọc kết luận từng yêu cầu, truy Event ID, xem binding, hộp lỗi và nhật ký. Các mã T1, T2… khớp bảng kiểm thử mục 5.2.
 
 **Đọc số liệu:** sơ đồ hiển thị tổng gửi/xử lý cộng dồn; Ready/Unacked/Consumers là trạng thái broker hiện tại. Kết quả và bảng nghiệp vụ chỉ thuộc lần gửi đang chọn. Mỗi queue có ô đặc cho tin chờ, ô viền cho tin đã giao nhưng chưa ack. Nguồn queue là RabbitMQ Management API, lấy mẫu mỗi giây trong cấu hình demo; mỗi worker trên VPS giả lập 2 giây/tin để quan sát chia tải.
 
-**Phân cấp thao tác:** trang 2–3 tập trung gửi, quan sát và kết quả; chọn lịch sử và truy từng Event ID ở Bằng chứng. Đã bỏ nút đóng băng hiển thị, tải JSON và phần kể lại trùng với nhật ký. Kiểm thử ít nhất một lỗi vẫn là yêu cầu chung, có hướng dẫn riêng; không dùng giao diện thay cho minh chứng backend.
+**Phân cấp thao tác:** trang 2–3 tập trung gửi, quan sát và kết quả; chọn lịch sử và truy từng Event ID ở Bằng chứng. Đã bỏ nút đóng băng hiển thị, tải JSON và phần kể lại trùng với nhật ký. Bằng chứng tách kết quả của lô hiện tại khỏi hướng dẫn T3/T6. T3 mở trang gửi tin lỗi trên web; T6 có hướng dẫn chạy Audit trên môi trường riêng và minh chứng đã lưu. Cần thử ít nhất một lỗi theo yêu cầu chung.
 
 **Hình và chuyển động:** xanh dương cho gửi, hổ phách cho RabbitMQ, xanh ngọc cho nhận, đỏ cho lỗi; luôn có chữ/hình đi kèm. Gói tin trên sơ đồ thật chỉ xuất hiện từ log mới; hình trang chủ minh họa nguyên lý. Nút Hiệu ứng bật/tắt chuyển động, Chữ lớn phóng chữ khi trình bày. Tắt hiệu ứng không dừng xử lý hoặc cập nhật dữ liệu; có bố cục điện thoại.
 
