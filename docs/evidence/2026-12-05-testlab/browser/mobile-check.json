@@ -1,0 +1,35 @@
+[
+  {
+    "errorButtons": 0,
+    "path": "/",
+    "scrollWidth": 305,
+    "width": 305
+  },
+  {
+    "errorButtons": 0,
+    "path": "/message-queue",
+    "scrollWidth": 305,
+    "width": 305
+  },
+  {
+    "errorButtons": 0,
+    "path": "/pub-sub",
+    "scrollWidth": 305,
+    "width": 305
+  },
+  {
+    "errorButtons": 0,
+    "path": "/bang-chung",
+    "runButton": {
+      "top": 721.874755859375,
+      "bottom": 763.874755859375,
+      "height": 42,
+      "width": 235,
+      "x": 35,
+      "y": 721.874755859375
+    },
+    "scrollWidth": 305,
+    "width": 305,
+    "source_frontend": "61400d071228e0e539520b3207a3ee1a7cdea09c"
+  }
+]

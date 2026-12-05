@@ -1,0 +1,45 @@
+# T2 – W1 chạy với -crash-on 2: chết khi đang xử lý thông điệp thứ 2, chưa ack
+# Chạy lúc: 2026-12-05 09:57:12 +07
+
+$ go run ./cmd/verify -scenario work -run 37f7bcdf578dcdaa
+KỊCH BẢN (i) – MESSAGE QUEUE – lần gửi 37f7bcdf578dcdaa: 12 sự kiện hợp lệ, 0 sai hợp đồng
+
+EVENT ID                 HÓA ĐƠN TRONG CSDL  ACK XONG BỞI  DIỄN BIẾN (nhật ký)
+ev-37f7bcdf578dcdaa-001  1 (W3)              W3            W3:received → W3:processed
+ev-37f7bcdf578dcdaa-002  1 (W1)              W1            W1:received → W1:processed
+ev-37f7bcdf578dcdaa-003  1 (W2)              W2            W2:received → W2:processed
+ev-37f7bcdf578dcdaa-004  1 (W3)              W3            W3:received → W3:processed
+ev-37f7bcdf578dcdaa-005  1 (W2)              W2            W2:received → W2:processed
+ev-37f7bcdf578dcdaa-006  1 (W3)              W3            W1:received → W3:received(giao lại) → W3:processed(giao lại)
+ev-37f7bcdf578dcdaa-007  1 (W2)              W2            W2:received → W2:processed
+ev-37f7bcdf578dcdaa-008  1 (W3)              W3            W3:received → W3:processed
+ev-37f7bcdf578dcdaa-009  1 (W2)              W2            W2:received → W2:processed
+ev-37f7bcdf578dcdaa-010  1 (W3)              W3            W3:received → W3:processed
+ev-37f7bcdf578dcdaa-011  1 (W2)              W2            W2:received → W2:processed
+ev-37f7bcdf578dcdaa-012  1 (W3)              W3            W3:received → W3:processed
+
+Phân tải (theo ack):
+  W1     1 sự kiện
+  W2     5 sự kiện
+  W3     6 sự kiện
+
+Theo nhật ký – xử lý thành công đúng 1 lần: 12/12
+Chưa được xử lý: –
+Xử lý nhiều hơn 1 lần: –
+Được RabbitMQ giao lại: ev-37f7bcdf578dcdaa-006
+Nhận trùng, bị chặn nhờ idempotent (event_id đã xử lý): –
+Theo CSDL Finance – sự kiện có đúng 1 hóa đơn: 12/12
+Hóa đơn trùng hoặc thiếu: –
+
+KẾT LUẬN: ĐẠT – mỗi thông điệp được xử lý thành công đúng một lần.
+
+--- Log của W1 (tiến trình chết giữa chừng):
+[W1] 09:57:12.829817 sẵn sàng – đọc chung queue "finance.work", prefetch=1, ack thủ công (Ctrl+C để dừng)
+[W1] 09:57:17.285327 → nhận ev-37f7bcdf578dcdaa-002: student.enrolled, SV SV002, học phần TH301
+[W1] 09:57:18.308459   lập hóa đơn HĐ-37F7BCDF578DCDAA-002: SV SV002 – TH301, 3 TC = 1350000 đ (ghi vào /tmp/thht27-testlab-umbqppep/state/finance.db)
+[W1] 09:57:18.317879 ✓ xong ev-37f7bcdf578dcdaa-002 (đã ack)
+[W1] 09:57:18.333438 → nhận ev-37f7bcdf578dcdaa-006: student.enrolled, SV SV003, học phần CS201
+[W1] 09:57:18.834332 SỰ CỐ GIẢ LẬP: tiến trình chết khi đang xử lý ev-37f7bcdf578dcdaa-006, CHƯA lập hóa đơn, chưa ack
+
+--- Dòng [GIAO LẠI] ở W2/W3:
+[W3] 09:57:19.302009 → nhận ev-37f7bcdf578dcdaa-006 [GIAO LẠI]: student.enrolled, SV SV003, học phần CS201

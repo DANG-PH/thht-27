@@ -107,7 +107,7 @@ scripts/start-all.sh, stop.sh   Bật / tắt demo trên máy (từng tiến tr�
 scripts/reset-demo.sh           Xóa dữ liệu demo về 0
 scripts/e2e.sh                  Kiểm thử tích hợp T1–T13, ghi minh chứng vào docs/evidence/
 scripts/deploy-remote.sh        Chạy trên VPS khi deploy
-scripts/md2pdf.py               Xuất báo cáo, tài liệu học ra PDF
+scripts/reportpdf.py           Xuất báo cáo có bìa mẫu, mục lục số trang và sơ đồ vector
 deploy/ecosystem.config.js      Cấu hình pm2 trên VPS
 docs/bao-cao.md, evidence/, postman/, images/
 ```
@@ -138,7 +138,7 @@ cd ../thht-27-fe && npm run dev    # giao diện: http://localhost:3000 (tự n�
 | Bản sao cho mọi subscriber | Trang Publish/Subscribe, "Gửi 6 lượt" | Mỗi tin thành 4 bản sao; hóa đơn, hộp thư, thống kê, bản đồ cùng cập nhật |
 | **Nhận theo đăng ký** | Trang Publish/Subscribe, bấm "Hủy" một học phần | Tin hủy (○) tới Finance, Notification, Analytics – **không tới Enrollment Audit**; Bằng chứng → Cấu hình RabbitMQ |
 | Subscriber tạm tắt | `scripts/stop.sh notification`, rồi gửi | Ô Notification "đang tắt", ô đặc trong `notification.events` tăng; `scripts/start-all.sh` → nhận đủ |
-| Thông điệp sai hợp đồng | Bấm "Gửi tin lỗi" | ✕ vào `academic.dead-letter`; Bằng chứng → Hộp lỗi: nội dung tin, queue đã từ chối, lý do |
+| Thông điệp sai hợp đồng | Trang Kiểm thử → Chạy toàn bộ 14 ca → T3 | ✕ vào `academic.dead-letter`; Bằng chứng → Hộp lỗi: nội dung tin, queue đã từ chối, lý do |
 | **RabbitMQ ngừng hẳn** | `docker compose stop rabbitmq`, bấm Đăng ký, rồi `docker compose start rabbitmq` | Đăng ký vẫn được nhận; ô Academic "outbox: N chờ gửi bù" rồi về 0; worker tự kết nối lại |
 
 Dừng tất cả: `scripts/stop.sh`. Xóa dữ liệu demo để bắt đầu lại từ 0: `make reset` (VPS: `bash scripts/reset-demo.sh --pm2`). Khi chiếu lên máy chiếu, bấm **Trình chiếu** ở thanh trên để phóng to trang 125%.
@@ -282,4 +282,18 @@ T6 do nhóm thực hiện trên **môi trường local/VM riêng mới**, khi Au
 
 **Cách trình bày trong 30 giây:** “Ban đầu có ba ứng dụng nhận tin. Em chạy thêm Audit; Audit tự tạo queue và đăng ký loại tin cần nhận. Gửi lại đăng ký mới thì có thêm Audit nhận, còn mã và tiến trình Academic giữ nguyên.”
 
-**T3 thử ngay trên web:** mở Bằng chứng → mục hướng dẫn T3/T6 → Mở phép thử T3 → Gửi tin lỗi. Cần thấy bị từ chối, không tạo hóa đơn; link trở lại Bằng chứng giữ đúng lần gửi để mở Hộp lỗi và xem lý do. Đây là ca cố ý gửi dữ liệu thiếu để kiểm thử.
+**Điểm chạy thống nhất:** mở trang 4 **Kiểm thử** → **Chạy toàn bộ 14 ca**. T3 và T6 đều nằm trong bộ này; bấm từng ca để đọc cách thử, expected result và nhật ký thật. Không còn nút gửi lỗi rải ở trang 2/3. Hai trang demo chỉ gửi dữ liệu nghiệp vụ bình thường. Kết quả một lần gửi nằm ở tab **Kết quả lần gửi**, tách khỏi kết quả lab.
+
+
+## Bộ kiểm thử tập trung trên web
+
+- `/bang-chung?tab=tests`: một nút chạy 14 ca T1–T13 (T11a/T11b). Chia rõ yêu cầu Chủ đề 07, lỗi bắt buộc theo yêu cầu chung, phần mở rộng.
+- Dashboard cần `TESTLAB_ENABLED=1`, Python3, Docker/Compose, curl, column và bộ `bin/` đã build. Trên VPS cấu hình trong `.env`; chỉ khởi động lại Dashboard khi bật, không cần dừng broker/worker.
+- `POST /api/tests` chỉ khởi động một command cố định; kiểm tra Origin, không nhận command/path từ request. `GET /api/tests` trả tiến độ, source_commit, thời điểm và kết quả từng ca. `?case=T6` hoặc `?case=output` trả log được whitelist.
+- `scripts/testlab.py` tạo thư mục tạm, Compose project/container/volume riêng, cổng localhost 25673/25674 và Academic lab 28199. Không kế thừa `.env`, AMQP_URL/DB production. Giới hạn một job, thời gian 20 phút, broker 512 MiB, một CPU. Hết job dọn đúng tài nguyên của lab; bằng chứng giữ tại `.testlab/<job>/` (không đưa vào git).
+- Bộ test cố ý tạo lỗi và có nhánh T11a không bật idempotency: **ĐẠT nghĩa là verify phát hiện được hóa đơn trùng như dự đoán**. Các ca chưa chạy/thiếu log không được tự báo đạt.
+- CLI `scripts/e2e.sh` gốc có reset dữ liệu, chỉ dùng cho môi trường riêng. Không chạy trực tiếp ở thư mục demo production. Trên web, lab tự tách môi trường trước khi gọi harness.
+
+### Dựng báo cáo
+
+`python3 scripts/reportpdf.py` tạo `docs/bao-cao.pdf` từ Markdown và mẫu bìa trong `docs/assets/report-cover-template.pdf`. Cần reportlab, markdown, beautifulsoup4, pypdf và font Liberation Serif/DejaVu. Mục lục có số trang và link; sơ đồ vector không cần CDN hoặc font mạng. Mẫu bìa chỉ giữ hoa văn/logo từ PDF Hanni do nhóm cung cấp, không giữ nội dung/mã môn của Hanni.

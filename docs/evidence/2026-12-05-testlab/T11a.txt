@@ -1,0 +1,39 @@
+# T11a – W1 -crash-after 2 -idempotent=false; W2 -idempotent=false; gửi 6 sự kiện
+# Chạy lúc: 2026-12-05 09:58:32 +07
+
+$ go run ./cmd/verify -scenario work -run 3d6e3a307d7cce45
+KỊCH BẢN (i) – MESSAGE QUEUE – lần gửi 3d6e3a307d7cce45: 6 sự kiện hợp lệ, 0 sai hợp đồng
+
+EVENT ID                 HÓA ĐƠN TRONG CSDL  ACK XONG BỞI  DIỄN BIẾN (nhật ký)
+ev-3d6e3a307d7cce45-001  1 (W1)              W1            W1:received → W1:processed
+ev-3d6e3a307d7cce45-002  1 (W2)              W2            W2:received → W2:processed
+ev-3d6e3a307d7cce45-003  2 (W1, W2) ✗        W2            W1:received → W2:received(giao lại) → W2:processed(giao lại)
+ev-3d6e3a307d7cce45-004  1 (W2)              W2            W2:received → W2:processed
+ev-3d6e3a307d7cce45-005  1 (W2)              W2            W2:received → W2:processed
+ev-3d6e3a307d7cce45-006  1 (W2)              W2            W2:received → W2:processed
+
+Phân tải (theo ack):
+  W1     1 sự kiện
+  W2     5 sự kiện
+
+Theo nhật ký – xử lý thành công đúng 1 lần: 6/6
+Chưa được xử lý: –
+Xử lý nhiều hơn 1 lần: –
+Được RabbitMQ giao lại: ev-3d6e3a307d7cce45-003
+Nhận trùng, bị chặn nhờ idempotent (event_id đã xử lý): –
+Theo CSDL Finance – sự kiện có đúng 1 hóa đơn: 5/6
+Hóa đơn trùng hoặc thiếu: ev-3d6e3a307d7cce45-003 có 2 hóa đơn
+
+KẾT LUẬN: KHÔNG ĐẠT – nhật ký ack trông đúng nhưng CSDL có hóa đơn LẬP TRÙNG:
+  worker lập hóa đơn xong rồi chết trước khi ack → RabbitMQ giao lại → worker khác lập lần nữa.
+  Cách chữa: consumer idempotent (finance-worker -idempotent=true).
+
+--- Log của W1 (chết sau khi lập hóa đơn):
+[W1] 09:58:36.335221   lập hóa đơn HĐ-3D6E3A307D7CCE45-001: SV SV001 – TH301, 3 TC = 1350000 đ (ghi vào /tmp/thht27-testlab-umbqppep/state/finance.db)
+[W1] 09:58:36.540922   lập hóa đơn HĐ-3D6E3A307D7CCE45-003: SV SV003 – TH301, 3 TC = 1350000 đ (ghi vào /tmp/thht27-testlab-umbqppep/state/finance.db)
+[W1] 09:58:36.540972 SỰ CỐ GIẢ LẬP: tiến trình chết SAU khi lập hóa đơn HĐ-3D6E3A307D7CCE45-003, TRƯỚC khi ack
+
+--- Dòng GIAO LẠI ở W2:
+[W2] 09:58:36.545295 → nhận ev-3d6e3a307d7cce45-003 [GIAO LẠI]: student.enrolled, SV SV003, học phần TH301
+[W2] 09:58:36.748566   lập hóa đơn HĐ-3D6E3A307D7CCE45-003: SV SV003 – TH301, 3 TC = 1350000 đ (ghi vào /tmp/thht27-testlab-umbqppep/state/finance.db)
+[W2] 09:58:36.956736   lập hóa đơn HĐ-3D6E3A307D7CCE45-005: SV SV002 – CS201, 3 TC = 1350000 đ (ghi vào /tmp/thht27-testlab-umbqppep/state/finance.db)

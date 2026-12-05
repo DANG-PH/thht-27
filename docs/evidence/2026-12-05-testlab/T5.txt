@@ -1,0 +1,29 @@
+# T5 – Tắt Notification, gửi 5 sự kiện, rồi bật lại
+# Chạy lúc: 2026-12-05 10:00:11 +07
+
+--- Khi Notification đang tắt (notification.events phải có 5 thông điệp Ready):
+name                  messages_ready  messages_unacknowledged  consumers
+academic.dead-letter  1               0                        0
+notification.events   5               0                        0
+finance.work          0               0                        0
+finance.events        0               0                        1
+analytics.events      0               0                        1
+
+$ go run ./cmd/verify -scenario pubsub -run a166c419a83e14d9
+KỊCH BẢN (ii) – PUBLISH/SUBSCRIBE – lần gửi a166c419a83e14d9: 5 sự kiện hợp lệ, 0 sai hợp đồng
+
+EVENT ID                 LOẠI      analytics  finance  notification
+ev-a166c419a83e14d9-001  enrolled  ✓          ✓        ✓
+ev-a166c419a83e14d9-002  enrolled  ✓          ✓        ✓
+ev-a166c419a83e14d9-003  enrolled  ✓          ✓        ✓
+ev-a166c419a83e14d9-004  enrolled  ✓          ✓        ✓
+ev-a166c419a83e14d9-005  enrolled  ✓          ✓        ✓
+
+Mỗi subscriber đã xử lý / số sự kiện khớp đăng ký của nó:
+  analytics      5/5   (binding "#")
+  finance        5/5   (binding "student.*")
+  notification   5/5   (binding "student.*")
+  – không đăng ký loại sự kiện này: exchange không chép vào queue của subscriber đó
+  · subscriber tham gia SAU lần gửi: lúc publish chưa có queue của nó nên không có bản sao
+
+KẾT LUẬN: ĐẠT – mỗi subscriber nhận đủ một bản sao của đúng những sự kiện nó đăng ký.

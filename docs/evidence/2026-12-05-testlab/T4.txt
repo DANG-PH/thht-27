@@ -1,0 +1,34 @@
+# T4 – Publish 5 sự kiện lên exchange academic.events, ba subscriber
+# Chạy lúc: 2026-12-05 09:59:56 +07
+
+$ go run ./cmd/verify -scenario pubsub -run e41b858e292b70dc
+KỊCH BẢN (ii) – PUBLISH/SUBSCRIBE – lần gửi e41b858e292b70dc: 5 sự kiện hợp lệ, 0 sai hợp đồng
+
+EVENT ID                 LOẠI      analytics  finance  notification
+ev-e41b858e292b70dc-001  enrolled  ✓          ✓        ✓
+ev-e41b858e292b70dc-002  enrolled  ✓          ✓        ✓
+ev-e41b858e292b70dc-003  enrolled  ✓          ✓        ✓
+ev-e41b858e292b70dc-004  enrolled  ✓          ✓        ✓
+ev-e41b858e292b70dc-005  enrolled  ✓          ✓        ✓
+
+Mỗi subscriber đã xử lý / số sự kiện khớp đăng ký của nó:
+  analytics      5/5   (binding "#")
+  finance        5/5   (binding "student.*")
+  notification   5/5   (binding "student.*")
+  – không đăng ký loại sự kiện này: exchange không chép vào queue của subscriber đó
+  · subscriber tham gia SAU lần gửi: lúc publish chưa có queue của nó nên không có bản sao
+
+KẾT LUẬN: ĐẠT – mỗi subscriber nhận đủ một bản sao của đúng những sự kiện nó đăng ký.
+
+--- Cùng một event ID ev-e41b858e292b70dc-001 trong log của cả ba subscriber:
+[finance] 10:00:06.433670 → nhận ev-e41b858e292b70dc-001: student.enrolled, SV SV001, học phần TH301
+[finance] 10:00:06.434065 ✓ xong ev-e41b858e292b70dc-001 (đã ack)
+[notification] 10:00:06.435181 → nhận ev-e41b858e292b70dc-001: student.enrolled, SV SV001, học phần TH301
+[notification] 10:00:06.536600 ✓ xong ev-e41b858e292b70dc-001 (đã ack)
+[analytics] 10:00:06.434518 → nhận ev-e41b858e292b70dc-001: student.enrolled, SV SV001, học phần TH301
+[analytics] 10:00:06.434722 ✓ xong ev-e41b858e292b70dc-001 (đã ack)
+
+--- Binding của exchange academic.events (mỗi subscriber tự đăng ký queue của mình):
+academic.events  analytics.events     #
+academic.events  finance.events       student.*
+academic.events  notification.events  student.*

@@ -1,0 +1,25 @@
+{
+  "id": "f6e1eb220b3f1b6a",
+  "status": "passed",
+  "phase": "Hoàn tất",
+  "started_at": 1796439409,
+  "finished_at": 1796439639,
+  "results": {
+    "T1": "pass",
+    "T2": "pass",
+    "T3": "pass",
+    "T7": "pass",
+    "T8": "pass",
+    "T9": "pass",
+    "T11a": "pass",
+    "T11b": "pass",
+    "T12": "pass",
+    "T13": "pass",
+    "T4": "pass",
+    "T5": "pass",
+    "T6": "pass",
+    "T10": "pass"
+  },
+  "error": null,
+  "source_commit": "a1003da19181dc402f83b16c12221b61dad24835"
+}

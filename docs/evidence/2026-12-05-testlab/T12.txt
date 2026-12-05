@@ -1,0 +1,39 @@
+# T12 – W1, W2 đang chạy; khởi động lại RabbitMQ; gửi tiếp 6 sự kiện
+# Chạy lúc: 2026-12-05 09:58:57 +07
+
+$ go run ./cmd/verify -scenario work -run 6a9c7cf9a976a42e
+KỊCH BẢN (i) – MESSAGE QUEUE – lần gửi 6a9c7cf9a976a42e: 6 sự kiện hợp lệ, 0 sai hợp đồng
+
+EVENT ID                 HÓA ĐƠN TRONG CSDL  ACK XONG BỞI  DIỄN BIẾN (nhật ký)
+ev-6a9c7cf9a976a42e-001  1 (W2)              W2            W2:received → W2:processed
+ev-6a9c7cf9a976a42e-002  1 (W1)              W1            W1:received → W1:processed
+ev-6a9c7cf9a976a42e-003  1 (W2)              W2            W2:received → W2:processed
+ev-6a9c7cf9a976a42e-004  1 (W1)              W1            W1:received → W1:processed
+ev-6a9c7cf9a976a42e-005  1 (W2)              W2            W2:received → W2:processed
+ev-6a9c7cf9a976a42e-006  1 (W1)              W1            W1:received → W1:processed
+
+Phân tải (theo ack):
+  W1     3 sự kiện
+  W2     3 sự kiện
+
+Theo nhật ký – xử lý thành công đúng 1 lần: 6/6
+Chưa được xử lý: –
+Xử lý nhiều hơn 1 lần: –
+Được RabbitMQ giao lại: –
+Nhận trùng, bị chặn nhờ idempotent (event_id đã xử lý): –
+Theo CSDL Finance – sự kiện có đúng 1 hóa đơn: 6/6
+Hóa đơn trùng hoặc thiếu: –
+
+KẾT LUẬN: ĐẠT – mỗi thông điệp được xử lý thành công đúng một lần.
+
+--- Log W1/W2 quanh lúc broker khởi động lại:
+[W1] 09:59:00.166857 mất kết nối tới RabbitMQ (kênh nhận bị đóng) – thử kết nối lại sau 1s
+[W1] 09:59:01.170185 mất kết nối tới RabbitMQ (Exception (501) Reason: "EOF") – thử kết nối lại sau 2s
+[W1] 09:59:03.174867 mất kết nối tới RabbitMQ (Exception (501) Reason: "read tcp 127.0.0.1:44074->127.0.0.1:25673: read: connection reset by peer") – thử kết nối lại sau 4s
+[W1] 09:59:07.183472 mất kết nối tới RabbitMQ (Exception (501) Reason: "read tcp 127.0.0.1:44152->127.0.0.1:25673: read: connection reset by peer") – thử kết nối lại sau 8s
+[W1] 09:59:15.216428 ĐÃ KẾT NỐI LẠI – đọc chung queue "finance.work", prefetch=1, ack thủ công (Ctrl+C để dừng)
+[W2] 09:59:00.167604 mất kết nối tới RabbitMQ (kênh nhận bị đóng) – thử kết nối lại sau 1s
+[W2] 09:59:01.169935 mất kết nối tới RabbitMQ (Exception (501) Reason: "read tcp 127.0.0.1:44024->127.0.0.1:25673: read: connection reset by peer") – thử kết nối lại sau 2s
+[W2] 09:59:03.171683 mất kết nối tới RabbitMQ (Exception (501) Reason: "read tcp 127.0.0.1:44070->127.0.0.1:25673: read: connection reset by peer") – thử kết nối lại sau 4s
+[W2] 09:59:07.183848 mất kết nối tới RabbitMQ (Exception (501) Reason: "read tcp 127.0.0.1:44148->127.0.0.1:25673: read: connection reset by peer") – thử kết nối lại sau 8s
+[W2] 09:59:15.216232 ĐÃ KẾT NỐI LẠI – đọc chung queue "finance.work", prefetch=1, ack thủ công (Ctrl+C để dừng)

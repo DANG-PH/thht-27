@@ -1,38 +1,28 @@
 # BÁO CÁO BÀI TẬP LỚN
 
-**Học phần:** Nhập môn Tích hợp hệ thống
-**Giảng viên:** TS. Nguyễn Huy Trung
-**Chủ đề 07:** Tích hợp theo mô hình Message Queue và Publish/Subscribe
+**Học phần:** Nhập môn tích hợp hệ thống<br>
+**Giảng viên:** Nguyễn Huy Trung<br>
+**Nhóm lớp:** 01<br>
+**Chủ đề 07:** Tích hợp theo mô hình Message Queue và Publish/Subscribe<br>
+**Thành viên:** Phạm Hải Đăng, Nguyễn Việt Hùng, Phạm Minh Đức<br>
+**Ngày cập nhật:** 05/12/2026
 
-| Thành viên | Mã sinh viên | Vai trò chính |
-|---|---|---|
-| Phạm Hải Đăng | [MSSV] | Kiến trúc, backend Go (RabbitMQ, consumer, idempotent, outbox, verify), triển khai VPS, CI/CD |
-| Phạm Minh Đức | [MSSV] | Trang web demo Next.js, kết nối Dashboard, phần trình diễn |
-| Nguyễn Việt Hùng | [MSSV] | Kiểm thử T1–T13 và minh chứng, phần lý thuyết, Postman/trang quản trị RabbitMQ |
+## Tóm tắt
 
-- Mã nguồn backend: <https://github.com/DANG-PH/thht-27> · Giao diện: <https://github.com/DANG-PH/thht-27-fe>
-- Demo trực tuyến: <https://thht27.dangpham.id.vn>
+Báo cáo phân tích bài toán Academic phát sự kiện đăng ký học phần để các ứng dụng độc lập phản ứng. Hai kịch bản dùng RabbitMQ: một queue nhiều Finance Worker chia tải và nhiều queue riêng để Finance, Notification, Analytics nhận bản sao theo subscription. Subscriber Audit được thêm sau để chứng minh publisher không đổi. Báo cáo trình bày yêu cầu gốc, cơ sở lý thuyết, lựa chọn công nghệ, kiến trúc, transaction/outbox/idempotency, luồng dữ liệu, giao diện và kiểm thử. Quyết định RabbitMQ được so với Redis Pub/Sub/Streams, NATS Core/JetStream, Kafka và BullMQ theo phạm vi bài, không dùng khẳng định hiệu năng chưa đo. Kết quả kỹ thuật phải truy được từ Event ID, log và CSDL; các giới hạn vận hành một broker và nghiệp vụ mô phỏng được nêu rõ.
 
----
+## Thông tin và mã nguồn
 
-## Mục lục
+- Backend: <https://github.com/DANG-PH/thht-27>
+- Frontend: <https://github.com/DANG-PH/thht-27-fe>
+- Demo: <https://thht27.dangpham.id.vn>
+- Tài liệu yêu cầu: Chủ đề - sinh viên, phần yêu cầu chung và Chủ đề 07.
 
-1. [Mô tả bài toán](#1-mô-tả-bài-toán)
-2. [Kiến thức vận dụng](#2-kiến-thức-vận-dụng)
-3. [Phân tích và thiết kế](#3-phân-tích-và-thiết-kế)
-4. [Cài đặt và chạy lại demo](#4-cài-đặt-và-chạy-lại-demo)
-5. [Kiểm thử và minh chứng](#5-kiểm-thử-và-minh-chứng)
-6. [Nhận xét và thảo luận](#6-nhận-xét-và-thảo-luận)
-7. [Hạn chế và hướng phát triển](#7-hạn-chế-và-hướng-phát-triển)
-8. [Phân công](#8-phân-công)
-9. [Công cụ hỗ trợ đã sử dụng](#9-công-cụ-hỗ-trợ-đã-sử-dụng)
-10. [Tài liệu tham khảo](#10-tài-liệu-tham-khảo)
+[TOC]
 
----
+# Chương 1. MÔ TẢ BÀI TOÁN
 
-## 1. Mô tả bài toán
-
-### 1.1. Bối cảnh
+## 1.1. Bối cảnh
 
 Khi một sinh viên đăng ký (hoặc hủy) học phần trên hệ thống **Academic**, nhiều hệ thống khác cần biết:
 
@@ -41,15 +31,15 @@ Khi một sinh viên đăng ký (hoặc hủy) học phần trên hệ thống *
 - **Analytics** cập nhật thống kê theo học phần;
 - **Enrollment Audit** (ứng dụng thêm sau) ghi nhận các lượt đăng ký mới (không quản lý trạng thái đăng ký hiện tại).
 
-Nếu Academic gọi trực tiếp từng hệ thống, Academic sẽ phụ thuộc vào **thời điểm hoạt động** (một bên ngừng thì đăng ký lỗi theo), vào **danh sách bên nhận** (thêm bên nhận phải sửa Academic) và **không chia tải được** khi lượng đăng ký tăng đột biến đầu học kỳ.
+Nếu Academic gọi đồng bộ tuần tự và yêu cầu mọi bên đều trả lời thành công trước khi chấp nhận đăng ký, Academic sẽ phụ thuộc vào **thời điểm hoạt động** (một bên ngừng thì đăng ký lỗi theo), vào **danh sách bên nhận** (thêm bên nhận phải sửa Academic) và cần tự bổ sung cơ chế phân phối tải. HTTP vẫn có thể kết hợp load balancer, outbox và xử lý nền; so sánh ở đây là giữa hai thiết kế cụ thể, không phải kết luận mọi HTTP đều chặt.
 
-### 1.2. Mục tiêu và đối chiếu yêu cầu đề
+## 1.2. Mục tiêu và đối chiếu yêu cầu đề
 
 Dùng **message broker RabbitMQ** làm trung gian; Academic phát sự kiện một lần. Theo đề, xây dựng **hai kịch bản độc lập**:
 
 | Kịch bản | Mô hình | Bài toán giải quyết |
 |---|---|---|
-| (i) | **Message Queue** – một queue `finance.work`, ba Finance Worker | Chia tải; mỗi sự kiện chỉ được xử lý thành công một lần |
+| (i) | **Message Queue** – một queue `finance.work`, ba Finance Worker | Chia tải; mỗi thông điệp được một worker xử lý khi thành công; có thể giao lại khi lỗi |
 | (ii) | **Publish/Subscribe** – exchange topic `academic.events`, mỗi ứng dụng một queue riêng | Một sự kiện tới nhiều ứng dụng; mỗi ứng dụng nhận theo đăng ký của mình; thêm ứng dụng không sửa Academic |
 
 | Yêu cầu của đề | Cách đáp ứng | Minh chứng |
@@ -63,7 +53,7 @@ Dùng **message broker RabbitMQ** làm trung gian; Academic phát sự kiện m�
 | Bổ sung subscriber không sửa mã publisher | `cmd/audit-sub` thêm ở commit riêng, không đổi file nào của Academic | T6 |
 | Yêu cầu chung: ít nhất một lỗi/ngoại lệ | Worker chết (trước/sau khi xử lý), sai hợp đồng → DLQ, subscriber tắt, broker khởi động lại, broker ngừng hẳn | T2, T3, T5, T8, T11, T12, T13 |
 
-### 1.3. Phạm vi
+## 1.3. Phạm vi
 
 - Mô hình thử nghiệm nhỏ, chạy được trên một máy và trên VPS, chạy lại được bằng một lệnh (`scripts/e2e.sh`).
 - **Dữ liệu giả lập**: 12 lượt đăng ký cho 3 sinh viên × 4 học phần trong `data/enrollments.csv`. Tên hiển thị là ba thành viên nhóm: Phạm Hải Đăng, Nguyễn Việt Hùng, Phạm Minh Đức. Mã SV001–SV003 là mã demo, không phải MSSV thật; đăng ký và học phí là dữ liệu mẫu.
@@ -71,13 +61,39 @@ Dùng **message broker RabbitMQ** làm trung gian; Academic phát sự kiện m�
 
 ---
 
-## 2. Kiến thức vận dụng
 
-### 2.1. Tích hợp hướng sự kiện (Event-driven Integration)
+## 1.4. Đầu vào, đầu ra và tiêu chí hoàn thành
+
+Đầu vào là dữ liệu giả lập về sinh viên, học phần, tín chỉ và học kỳ. Đầu ra của kịch bản (i) là hóa đơn trong CSDL Finance và dấu vết worker xử lý. Đầu ra của kịch bản (ii) là nhật ký tác động tại từng ứng dụng: Finance ghi nhận nghĩa vụ, Notification mô phỏng thông báo, Analytics cập nhật số lượt. Không gửi email thật hoặc thực hiện thanh toán.
+
+Bài toán của đề là **tích hợp thông điệp giữa các ứng dụng**, không phải hoàn thiện cổng đào tạo. Vì vậy không thêm đăng nhập, trò chơi, thanh toán hoặc quản lý thời khóa biểu. Giao diện hỗ trợ quan sát; kết luận phải dựa vào thông điệp, queue, log và dữ liệu thực.
+
+## 1.5. Phân biệt bắt buộc và phần làm sâu
+
+| Mức | Nội dung | Vì sao có |
+|---|---|---|
+| Đề riêng Chủ đề 07 | Hai mô hình độc lập; Academic phát student.enrolled; ba worker; ba ứng dụng; Event ID/log; thêm subscriber không sửa publisher | Chứng minh đúng nguyên lý tích hợp |
+| Yêu cầu chung | Ít nhất một lỗi/ngoại lệ; hướng dẫn chạy lại; mã/cấu hình/dữ liệu; bằng chứng và nhận xét | Hoàn thiện sản phẩm nộp |
+| Minh họa rõ thêm | student.dropped và Audit chỉ nhận đăng ký | Làm cho “theo đăng ký của mình” có thể quan sát, không chỉ đọc cấu hình |
+| Nghiên cứu bổ sung | Outbox, idempotency, độ bền, reconnect, so sánh thời gian, lab tự động | Phân tích giới hạn và kiểm chứng đánh đổi; không được trình bày như yêu cầu bắt buộc của thầy |
+
+## 1.6. Các bất biến cần bảo vệ
+
+1. Một đăng ký được Academic chấp nhận phải có bản ghi outbox cùng giao dịch.
+2. Không đánh dấu outbox đã gửi trước khi broker xác nhận publish.
+3. Khi bật idempotency, mỗi event_id đăng ký trong kịch bản (i) có đúng một hóa đơn, kể cả khi giao lại.
+4. Pub/Sub yêu cầu **từng** ứng dụng bắt buộc nhận đủ; tổng cộng đủ nhưng một ứng dụng thiếu vẫn không đạt.
+5. Không nhận sự kiện không khớp binding. Audit không được nhận student.dropped.
+6. Không suy diễn “chưa có dữ liệu” thành “đã đạt”, HTTP 202 thành “đã xử lý” hoặc ack thành “đã gửi email thật”.
+
+---
+# Chương 2. KIẾN THỨC VẬN DỤNG
+
+## 2.1. Tích hợp hướng sự kiện (Event-driven Integration)
 
 Một **sự kiện** là thông báo rằng một việc *đã xảy ra* ("SV001 đã đăng ký TH301"). Bên phát không ra lệnh cho bên nhận; mỗi bên nhận tự quyết định phản ứng. Bên phát và bên nhận chỉ thống nhất về **định dạng sự kiện**, không cần biết nhau – đó là **phụ thuộc lỏng** (loose coupling).
 
-### 2.2. Các khái niệm cơ bản
+## 2.2. Các khái niệm cơ bản
 
 | Khái niệm | Ý nghĩa | Trong demo |
 |---|---|---|
@@ -87,17 +103,17 @@ Một **sự kiện** là thông báo rằng một việc *đã xảy ra* ("SV00
 | **Consumer / Subscriber** | Ứng dụng nhận và xử lý | Finance Worker, Finance, Notification, Analytics, Enrollment Audit |
 | **Message Broker** | Phần mềm trung gian nhận, lưu, định tuyến, giao thông điệp | RabbitMQ 4.1 |
 
-### 2.3. Message Queue (Point-to-Point Channel, Competing Consumers)
+## 2.3. Message Queue (Point-to-Point Channel, Competing Consumers)
 
 Thông điệp vào **một queue**; nhiều consumer cùng đọc nhưng **mỗi thông điệp chỉ giao cho một consumer**. Các consumer "cạnh tranh" lấy việc nên mẫu này còn gọi là **Competing Consumers**. Tăng số consumer để tăng thông lượng mà không sửa producer.
 
 > *Point-to-Point Channel* ở đây là một loại **kênh** (mỗi thông điệp tới một bên nhận), khác với *kiến trúc Point-to-Point* (các ứng dụng nối trực tiếp với nhau) của chủ đề so sánh với Hub-and-Spoke.
 
-### 2.4. Publish/Subscribe
+## 2.4. Publish/Subscribe
 
 Publisher gửi sự kiện lên một kênh chung; **mỗi subscriber đã đăng ký nhận một bản sao**. Subscriber này chậm hay ngừng không làm subscriber khác mất sự kiện.
 
-### 2.5. So sánh Message Queue và Publish/Subscribe
+## 2.5. So sánh Message Queue và Publish/Subscribe
 
 | Tiêu chí | Message Queue | Publish/Subscribe |
 |---|---|---|
@@ -109,7 +125,7 @@ Publisher gửi sự kiện lên một kênh chung; **mỗi subscriber đã đă
 
 Hai mô hình kết hợp được: nếu Finance ở kịch bản (ii) cần chia tải, chạy nhiều tiến trình cùng đọc `finance.events` – giữa các ứng dụng là Pub/Sub, bên trong Finance là Message Queue.
 
-### 2.6. Định tuyến trong RabbitMQ (AMQP 0-9-1)
+## 2.6. Định tuyến trong RabbitMQ (AMQP 0-9-1)
 
 Producer không gửi thẳng vào queue mà gửi tới **exchange** kèm **routing key**. Exchange dựa vào các **binding** (exchange → queue, kèm binding key) để chép thông điệp vào queue.
 
@@ -130,7 +146,7 @@ Ví dụ với các binding của demo (quy tắc được kiểm thử trong `i
 
 Không binding nào khớp thì thông điệp bị bỏ. Đây cũng là lý do subscriber thêm sau không nhận các sự kiện phát trước khi nó có queue (mục 6.4).
 
-### 2.7. Cơ chế bảo đảm tin cậy
+## 2.7. Cơ chế bảo đảm tin cậy
 
 | Cơ chế | Mô tả | Giải quyết |
 |---|---|---|
@@ -145,20 +161,9 @@ Không binding nào khớp thì thông điệp bị bỏ. Đây cũng là lý do
 | **Transactional Outbox** | Producer ghi dữ liệu nghiệp vụ và thông điệp cần gửi trong **một transaction**; tiến trình nền gửi sau | Broker ngừng làm mất sự kiện / "ghi hai nơi" không nhất quán |
 | **Tự kết nối lại** | Mất kết nối thì chờ tăng dần rồi kết nối lại, khai báo lại topology | Phải khởi động lại tiến trình bằng tay |
 
-**At-least-once:** với ack thủ công, RabbitMQ bảo đảm mỗi thông điệp được giao **ít nhất một lần**, không bảo đảm **đúng một lần**. "Đúng một lần" về mặt nghiệp vụ chỉ đạt được khi **bên nhận idempotent** – demo chứng minh bằng ca T11 (mục 6.2).
+**At-least-once:** với ack thủ công, thiết kế hướng tới giao **ít nhất một lần** khi broker và lưu trữ còn hoạt động đúng; mất toàn bộ ổ đĩa của một broker vẫn có thể làm mất dữ liệu. Broker không tự bảo đảm tác dụng nghiệp vụ **đúng một lần**. "Đúng một lần" về mặt nghiệp vụ chỉ đạt được khi **bên nhận idempotent** – demo chứng minh bằng ca T11 (mục 5.2).
 
-### 2.8. So sánh một số công cụ truyền thông điệp
-
-| Công cụ | Mô hình | Lưu thông điệp | Xác nhận xử lý | Subscriber tham gia muộn |
-|---|---|---|---|---|
-| **RabbitMQ** | Broker có queue; định tuyến qua exchange | Có (durable + persistent) | Có (ack/nack) | Chỉ nhận sự kiện phát sau khi có queue |
-| **Redis Pub/Sub** | Gửi thẳng tới client đang kết nối | Không | Không | Mất mọi thông điệp phát khi không kết nối |
-| **NATS (core)** | Pub/Sub theo subject; *queue group* để chia tải | Không (JetStream thì có) | Không (JetStream có) | Như Redis Pub/Sub |
-| **Apache Kafka** | Log phân tán; consumer tự giữ offset | Có, theo thời hạn | Commit offset | Đọc lại từ đầu log (replay) |
-
-**Lý do chọn RabbitMQ:** đề gợi ý; một broker hỗ trợ cả hai mô hình chỉ bằng khai báo topology khác nhau; có sẵn ack, persistence, dead-letter, exchange topic; trang quản trị cho thấy *Ready/Unacked* và binding để làm minh chứng.
-
-### 2.9. Vì sao không dùng goroutine/channel của Go thay cho broker
+## 2.8. Vì sao không dùng goroutine/channel của Go thay cho broker
 
 Channel của Go cũng là "hàng đợi" và nhiều goroutine đọc chung một channel cũng là competing consumers, nhưng chỉ **trong một tiến trình**:
 
@@ -172,7 +177,7 @@ Channel của Go cũng là "hàng đợi" và nhiều goroutine đọc chung m�
 Đề bài yêu cầu trao đổi giữa **các thành phần độc lập** nên cần middleware. Trong demo, goroutine/channel chỉ dùng ở bên trong từng tiến trình (ví dụ Dashboard phát dữ liệu cho nhiều trình duyệt).
 
 
-### 2.10. Đối chiếu với Enterprise Integration Patterns
+## 2.9. Đối chiếu với Enterprise Integration Patterns
 
 Mỗi cơ chế trong demo ứng với một mẫu tích hợp có tên trong *Enterprise Integration Patterns* (Hohpe & Woolf):
 
@@ -195,9 +200,75 @@ Trong RabbitMQ, *Invalid Message Channel* và *Dead Letter Channel* dùng chung 
 
 ---
 
-## 3. Phân tích và thiết kế
+# Chương 3. LỰA CHỌN CÔNG NGHỆ VÀ ĐÁNH ĐỔI KIẾN TRÚC
 
-### 3.1. Thành phần hệ thống
+## 3.1. Cách ra quyết định
+
+Không chọn broker vì tên tuổi hoặc vì một bảng benchmark không cùng điều kiện. Nhóm bắt đầu từ yêu cầu: cùng một công cụ phải minh họa một queue nhiều worker và nhiều queue độc lập theo subscription; có thể gây lỗi rồi nhìn thấy thông điệp đi đâu; đủ đơn giản để ba thành viên giải thích và chạy lại. Không có yêu cầu lưu lịch sử nhiều tháng, xử lý hàng triệu sự kiện mỗi giây hoặc triển khai nhiều vùng địa lý.
+
+Tiêu chí ưu tiên theo thứ tự: (1) thể hiện đúng hai mô hình và khả năng mở rộng subscriber; (2) kiểm chứng ack, giao lại, định tuyến và lưu tin khi consumer tắt; (3) quan sát trực tiếp được; (4) chạy trên một máy với số thành phần hạn chế; (5) mã phía ứng dụng có thể giải thích. Đây là đánh giá phù hợp cho bài tập, không phải xếp hạng mọi hệ thống.
+
+## 3.2. So sánh các phương án khả thi
+
+| Phương án | Chia việc / phát bản sao | Tin khi bên nhận offline | Điểm phù hợp và đánh đổi trong bài |
+|---|---|---|---|
+| RabbitMQ với classic queue | Nhiều consumer trên một queue / nhiều queue bind exchange | Queue đã tạo giữ tin chưa ack theo cấu hình độ bền | Topology khớp trực tiếp đề; ack, DLX, binding và Management UI dễ kiểm chứng. Đổi lại phải vận hành broker và không có replay lịch sử sau ack |
+| Redis Pub/Sub | Phát cho subscriber đang kết nối; không có queue việc bền vững sẵn trong Pub/Sub | Subscriber offline bỏ lỡ tin | Gọn cho tín hiệu tức thời; không phù hợp ca giữ tin khi tắt subscriber. Không đánh đồng với Redis Streams [R5] |
+| Redis Streams + consumer groups | Chia việc trong một group; nhiều group có vị trí đọc độc lập | Có log và pending entries theo cấu hình | Có thể làm được cả hai ý tưởng; cần quản lý nhóm, reclaim, retention và ánh xạ định tuyến. Là phương án thay thế hợp lệ, chưa triển khai/benchmark trong bài |
+| NATS Core | Subjects cho Pub/Sub, queue groups để chia việc | Không giữ tin cho subscriber offline | Tốt cho truyền tín hiệu trực tiếp; để minh họa độ bền/ack cần bổ sung JetStream [R6] |
+| NATS JetStream | Stream/consumer có trạng thái, có thể chia việc và nhiều consumer độc lập | Lưu/replay theo stream và policy | Có thể đáp ứng, có ack/redelivery. Cần giải thích thêm stream, durable consumer và retention. Không có căn cứ nói JetStream yếu hơn RabbitMQ về mọi mặt [R7] |
+| Apache Kafka | Consumer group chia partition; group khác đọc bản sao logic | Log giữ theo retention, consumer giữ offset | Phù hợp khi cần lịch sử và tái xử lý. Bài hiện tại ưu tiên queue/ack từng tin và routing; Kafka sẽ đưa thêm partition/offset/retention cần giải thích [R8] |
+| BullMQ | Thư viện job queue; worker lấy job và retry | Phụ thuộc backend/lưu trữ và cấu hình | Hợp hệ sinh thái tác vụ nền; không tự đồng nghĩa với topology exchange + subscription của AMQP. Có thể tạo nhiều queue hoặc dùng khả năng khác, nhưng cần thiết kế rõ fan-out. Không khẳng định chỉ hỗ trợ Node.js hoặc “không có Pub/Sub” [R9,R10] |
+
+Bảng so sánh tính chất từ tài liệu chính thức, truy cập ngày 05/12/2026. Không có phép đo hiệu năng trực tiếp giữa các sản phẩm này. Mọi nhận xét “phù hợp hơn” là suy luận thiết kế từ phạm vi bài, không phải kết quả thực nghiệm.
+
+## 3.3. ADR-01: chọn RabbitMQ
+
+**Bối cảnh:** đề cho dùng RabbitMQ hoặc công cụ tương đương; trọng tâm là topology queue và subscription. **Quyết định:** sử dụng RabbitMQ và AMQP 0-9-1. **Lợi ích:** mô hình chia việc chỉ cần một queue; phát bản sao chỉ cần queue riêng có binding; cùng một bộ khái niệm ack/prefetch/DLX áp dụng cho cả hai. Management UI và API cung cấp bằng chứng độc lập với animation trên web [R2,R3].
+
+**Giá phải trả:** vận hành broker, quản lý kết nối, schema, queue declaration và xử lý trùng. Bản hiện tại có một broker nên chưa chịu được mất toàn bộ máy hoặc volume. **Khi xem lại quyết định:** nếu cần thêm subscriber đọc lại mọi sự kiện từ đầu hoặc phân tích luồng lâu dài, đánh giá Kafka, RabbitMQ Streams hoặc JetStream; nếu hệ thống chỉ cần job nền trong một nền tảng ứng dụng đã dùng Redis, BullMQ có thể giảm công vận hành.
+
+## 3.4. ADR-02: topic exchange thay vì fanout
+
+Fanout thể hiện rõ phát bản sao nhưng không thể hiện khác biệt đăng ký theo loại tin. Topic exchange cho phép ba ứng dụng bắt buộc nhận student.enrolled và student.dropped, trong khi Audit chỉ nhận student.enrolled. Không gán danh sách subscriber trong Academic. Đánh đổi là người học phải hiểu wildcard: * khớp một từ, # khớp không hoặc nhiều từ. Các ví dụ chỉ dùng hai routing key để tránh làm demo rối [R4].
+
+## 3.5. ADR-03: Go, SQLite và Next.js
+
+| Công nghệ | Vai trò và lý do | Giới hạn/điều kiện đổi |
+|---|---|---|
+| Go | Các tiến trình độc lập, client AMQP chính thức, binary dễ triển khai, context và signal quản lý vòng đời | Không phải điều kiện bắt buộc của MQ; nhóm phải hiểu code, không dùng goroutine thay broker |
+| SQLite | Hai file dữ liệu riêng để minh họa quyền sở hữu và transaction; không cần thêm DB server; Finance có transaction chặn trùng | Một máy, nhiều writer có contention; WAL/busy retry không thay thế DB phân tán. Nếu chạy nhiều máy dùng PostgreSQL hoặc dịch vụ tương đương |
+| Next.js/React/TypeScript | Giao diện bốn trang, gửi HTTP, nhận SSE, hiển thị sơ đồ và kết quả | Web là lớp hỗ trợ; tắt web vẫn chạy được luồng thông điệp bằng CLI |
+| SSE | Server đẩy log/số liệu một chiều; tự nối lại, ít cơ chế hơn WebSocket | Cần proxy không buffer, heartbeat và phân biệt lịch sử với live; không dùng SSE làm message broker nghiệp vụ |
+| Docker Compose | Khởi động RabbitMQ và cấu hình lặp lại được | Không phải cơ chế HA; lab tách container, volume, project và cổng riêng |
+
+## 3.6. Phân tích theo DDIA: tin cậy, mở rộng, dễ bảo trì
+
+DDIA ấn bản 2017 chương 1 đặt tính tin cậy, khả năng mở rộng và dễ bảo trì trong cùng bối cảnh thiết kế. Nhóm áp dụng thành câu hỏi kiểm chứng: khi worker chết có giao lại không; thêm worker giúp phần nào; thêm subscriber thay đổi những thành phần nào. Không suy ra “dùng broker là tự động scalable” [R1].
+
+DDIA chương 11 phân biệt broker kiểu AMQP/JMS với log lưu lại để đọc lại. Trong thiết kế hiện tại, ack là mốc broker có thể xóa một bản sao; queue mới tạo không tự có lịch sử. Do đó T5 (queue cũ, consumer tắt) và T6 (queue mới sau thời điểm publish) là hai tình huống khác nhau. Thông điệp được giao lại có thể dẫn tới tác dụng lặp; lập hóa đơn và đánh dấu event_id phải nằm trong cùng giao dịch [R1, chương 11, các mục Message brokers, Multiple consumers, Replaying old messages và Idempotence]. Đây là diễn giải, không trích nguyên văn.
+
+## 3.7. Các tình huống chất lượng cần giải thích
+
+| Kích thích | Đáp ứng mong muốn | Cách kiểm chứng | Giới hạn |
+|---|---|---|---|
+| Worker mất khi chưa ack | Worker khác tiếp tục; không mất việc | T2, event redelivered và CSDL | Không bảo đảm thứ tự hoàn thành |
+| Worker mất sau commit | Không lập thêm hóa đơn khi nhận lại | T11a/T11b đối chứng | Chỉ bảo vệ tác dụng trong transaction Finance; gửi email thật cần cơ chế riêng |
+| Consumer tắt | Consumer khác không bị chặn; queue riêng giữ bản sao | T5 | Backlog vẫn tăng, cần quota/giám sát ở triển khai thật |
+| Thêm ứng dụng | Publisher và binary Academic giữ nguyên | T6, SHA256 trước/sau | Hợp đồng sự kiện vẫn là phụ thuộc chung |
+| Broker ngừng | Academic giữ yêu cầu đã nhận trong outbox | T13 | Có trễ; mất ổ Academic vẫn là rủi ro, chưa có sao lưu/replica |
+| Đăng ký tăng | Thêm worker giảm thời gian phần xử lý | T9 | SQLite, broker, CPU hoặc publisher có thể thành nút thắt khác |
+
+## 3.8. Tính đúng đắn trước hiệu năng
+
+Tổng số processed bằng số đã gửi chưa đủ: có thể thiếu một event và thừa một event khác. Vì vậy đối chiếu theo event_id. Tổng đủ 15 bản sao cũng chưa đủ nếu Finance nhận 10, Notification nhận 5 và Analytics nhận 0. Mỗi ứng dụng cần có tập ID mong đợi riêng theo thời điểm subscription và binding.
+
+Không đưa ra SLO 99,99% hoặc throughput hàng nghìn tin/giây khi chưa đo. T9 chỉ đo workload giả lập 12 sự kiện với delay 500 ms trong một môi trường. Thời gian 2 giây/tin ở web được chọn để nhìn thấy queue, không phải độ trễ thực của RabbitMQ.
+
+---
+# Chương 4. KIẾN TRÚC VÀ THIẾT KẾ CHI TIẾT
+
+## 4.1. Thành phần hệ thống
 
 | Thành phần | Vai trò | Mã nguồn |
 |---|---|---|
@@ -213,7 +284,7 @@ Trong RabbitMQ, *Invalid Message Channel* và *Dead Letter Channel* dùng chung 
 
 Ngôn ngữ: **Go 1.25** với `github.com/rabbitmq/amqp091-go` (thư viện AMQP chính thức), `modernc.org/sqlite` (SQLite thuần Go); web **Next.js 16** (React 19, TypeScript).
 
-### 3.2. Kiến trúc tổng thể
+## 4.2. Kiến trúc tổng thể
 
 ```mermaid
 flowchart TB
@@ -232,11 +303,11 @@ flowchart TB
     end
 ```
 
-Hai kịch bản có topology độc lập. Luồng outbox, xác nhận publish và transaction chống trùng được trình bày riêng ở mục 3.7.
+Hai kịch bản có topology độc lập. Luồng outbox, xác nhận publish và transaction chống trùng được trình bày riêng ở mục 4.7.
 
 Academic và Finance Worker có **CSDL nghiệp vụ riêng**; các service nghiệp vụ trao đổi qua RabbitMQ. Dashboard là công cụ quan sát, đọc CSDL Academic/Finance ở chế độ chỉ đọc để đối chiếu; không dùng truy cập này để điều phối nghiệp vụ.
 
-### 3.3. Kịch bản (i) – Message Queue
+## 4.3. Kịch bản (i) – Message Queue
 
 ```mermaid
 flowchart LR
@@ -247,7 +318,7 @@ flowchart LR
     Q --> W3["Finance Worker W3"]
 ```
 
-### 3.4. Kịch bản (ii) – Publish/Subscribe theo đăng ký
+## 4.4. Kịch bản (ii) – Publish/Subscribe theo đăng ký
 
 ```mermaid
 flowchart LR
@@ -260,7 +331,7 @@ flowchart LR
 
 **Subscriber tự khai báo** queue và binding của mình (`internal/infra/rabbitmq.DeclareSubscription`), nên Academic không giữ danh sách bên nhận.
 
-### 3.5. Topology RabbitMQ
+## 4.5. Topology RabbitMQ
 
 | Tên | Loại | Thuộc tính | Liên kết | Bên khai báo |
 |---|---|---|---|---|
@@ -273,7 +344,7 @@ flowchart LR
 
 Khai báo trong RabbitMQ là *idempotent*; mọi khai báo đi qua `internal/infra/rabbitmq` để tham số luôn giống nhau (khác nhau sẽ gặp `PRECONDITION_FAILED`).
 
-### 3.6. Hợp đồng thông điệp
+## 4.6. Hợp đồng thông điệp
 
 ```json
 {
@@ -301,7 +372,7 @@ Khai báo trong RabbitMQ là *idempotent*; mọi khai báo đi qua `internal/inf
 
 Thuộc tính AMQP: `message_id = event_id` (đọc được ID kể cả khi thân hỏng), `type = event_type`, `delivery_mode = 2`, `app_id = academic`. Consumer **bỏ qua trường lạ** (*tolerant reader*): Academic thêm trường thì consumer cũ vẫn chạy; chỉ khi đổi không tương thích mới tăng `schema_version`.
 
-### 3.7. Luồng dữ liệu
+## 4.7. Luồng dữ liệu
 
 **Phát sự kiện (Transactional Outbox):**
 
@@ -344,7 +415,7 @@ sequenceDiagram
     W2->>R: ack (bỏ qua, ghi "duplicate")
 ```
 
-### 3.8. Xử lý lỗi và ngoại lệ
+## 4.8. Xử lý lỗi và ngoại lệ
 
 | Tình huống | Cơ chế | Kết quả | Ca |
 |---|---|---|---|
@@ -358,23 +429,25 @@ sequenceDiagram
 | RabbitMQ ngừng hẳn | Transactional Outbox | Academic vẫn nhận đăng ký; broker sống lại thì gửi bù | T13 |
 | Nhiều tiến trình cùng tạo CSDL lúc khởi động | Thử lại khi gặp `SQLITE_BUSY` | Không tiến trình nào chết | Unit test |
 
-### 3.9. Các quyết định thiết kế
+Nhánh retry của demo xét cờ `Redelivered`, không đếm số lỗi handler thực sự. Cờ cũng bật khi worker mất kết nối/chết; vì thế một tin được giao lại rồi gặp lỗi tạm thời có thể vào DLQ ngay. Thiết kế thật cần số lần retry, backoff và chính sách lỗi rõ ràng; không coi nhánh đơn giản này là cơ chế retry tổng quát.
+
+## 4.9. Các quyết định thiết kế
 
 | Quyết định | Lý do | Đánh đổi |
 |---|---|---|
 | (i) dùng default exchange gửi thẳng tới queue | Chỉ có một đích – đúng bản chất Point-to-Point | – |
 | (ii) dùng exchange **topic**, routing key = loại sự kiện | Subscriber lọc theo mẫu (`*`, `#`); thêm loại sự kiện không đổi topology | Phức tạp hơn fanout một chút |
 | Subscriber tự khai báo queue và binding | Academic không biết danh sách bên nhận | Mỗi subscriber phải dùng đúng tham số queue (gom vào thư viện chung) |
-| Ack thủ công, ack **sau** khi xử lý | Không mất thông điệp | Có thể giao trùng → cần idempotent |
+| Ack thủ công, ack **sau** khi xử lý | Giảm nguy cơ mất việc khi consumer lỗi | Có thể giao trùng → cần idempotent |
 | Prefetch = 1 | Chia việc theo năng lực thực tế | Thông lượng thấp hơn prefetch lớn |
 | Idempotent theo `event_id` trong **cùng transaction** với hóa đơn | Ghi hóa đơn và đánh dấu đã xử lý cùng thành công hoặc cùng hủy | Cần CSDL có transaction |
 | Transactional Outbox ở Academic | Broker ngừng không làm mất đăng ký; không "ghi hai nơi" | Thêm độ trễ nhỏ; relay có thể gửi trùng (phía nhận đã idempotent) |
-| Mỗi ứng dụng một CSDL riêng (SQLite) | Quyền sở hữu dữ liệu rõ ràng; không cần thêm máy chủ CSDL trên VPS | SQLite chỉ phù hợp một máy; đổi sang PostgreSQL chỉ cần cài đặt lại Repository |
+| Academic và Finance Worker có CSDL riêng (SQLite) | Quyền sở hữu dữ liệu rõ ràng; không cần thêm máy chủ CSDL trên VPS | SQLite chỉ phù hợp một máy; đổi sang PostgreSQL chỉ cần cài đặt lại Repository |
 | Hợp đồng thông điệp tách thành gói riêng | Các ứng dụng chỉ phụ thuộc vào hợp đồng | – |
 | Cấu hình qua biến môi trường / `.env` | Đổi môi trường không sửa mã | – |
 | Ghi nhật ký JSON Lines cho mọi bước | `verify` đối chiếu tự động, web dùng chung dữ liệu | – |
 
-### 3.10. Tổ chức mã nguồn
+## 4.10. Tổ chức mã nguồn
 
 Theo khuôn dự án Go của nhóm (golang-base / game-service-go):
 
@@ -394,7 +467,7 @@ internal/evidence               nhật ký bằng chứng logs/*.jsonl
 
 Nghiệp vụ (`finance`, `academic`) không import thư viện AMQP; interface `Repository`/`Store` đặt ở package **dùng** nó, cài đặt nằm ở thư mục con – đổi CSDL không phải sửa nghiệp vụ.
 
-### 3.11. Trang web demo và Dashboard API
+## 4.11. Trang web demo và Dashboard API
 
 ```mermaid
 flowchart LR
@@ -421,130 +494,34 @@ Trang web có bốn trang, chia theo việc người xem cần làm:
 1. **Giới thiệu:** bài toán đăng ký học phần và hai mô hình chuyển tin. Vai trò từng phần mềm và so sánh gọi trực tiếp mở khi cần.
 2. **Chia việc (Message Queue):** bấm Gửi 12 lượt → quan sát queue chung và ba worker → đọc kết quả, mở bảng hóa đơn để đối chiếu.
 3. **Gửi bản sao (Publish/Subscribe):** gửi lô mẫu hoặc tự chọn đăng ký/hủy → quan sát các queue riêng → xem hoạt động của từng ứng dụng. Audit chỉ nhận đăng ký mới.
-4. **Bằng chứng:** chọn lần gửi theo loại tin và giờ; đọc kết luận từng yêu cầu, truy Event ID, xem binding, hộp lỗi và nhật ký. Các mã T1, T2… khớp bảng kiểm thử mục 5.2.
+4. **Kiểm thử:** một nút Chạy toàn bộ 14 ca trong lab riêng; xem tiến độ, cách thử, kết quả mong đợi và nhật ký từng ca. Các tab khác dùng để đối chiếu một lần gửi của demo, binding, hộp lỗi và log.
 
 **Đọc số liệu:** sơ đồ hiển thị tổng gửi/xử lý cộng dồn; Ready/Unacked/Consumers là trạng thái broker hiện tại. Kết quả và bảng nghiệp vụ chỉ thuộc lần gửi đang chọn. Mỗi queue có ô đặc cho tin chờ, ô viền cho tin đã giao nhưng chưa ack. Nguồn queue là RabbitMQ Management API, lấy mẫu mỗi giây trong cấu hình demo; mỗi worker trên VPS giả lập 2 giây/tin để quan sát chia tải.
 
-**Phân cấp thao tác:** trang 2–3 tập trung gửi, quan sát và kết quả; chọn lịch sử và truy từng Event ID ở Bằng chứng. Đã bỏ nút đóng băng hiển thị, tải JSON và phần kể lại trùng với nhật ký. Bằng chứng tách kết quả của lô hiện tại khỏi hướng dẫn T3/T6. T3 mở trang gửi tin lỗi trên web; T6 có hướng dẫn chạy Audit trên môi trường riêng và minh chứng đã lưu. Cần thử ít nhất một lỗi theo yêu cầu chung.
+**Phân cấp thao tác:** trang 2–3 chỉ gửi dữ liệu nghiệp vụ, quan sát và đọc kết quả. Toàn bộ thử lỗi và thử thêm subscriber tập trung tại tab Bộ kiểm thử ở trang 4. Không còn nút gửi lỗi ở một trang nhưng vắng ở trang còn lại. Kết quả của một lượt gửi trên demo không trộn với kết quả lab. Hướng dẫn cũ #thu-tin-loi chuyển tới bộ kiểm thử.
+
+**Môi trường lab:** Dashboard có POST /api/tests để khởi động đúng một lệnh cố định và GET /api/tests để đọc tiến độ. Script testlab tạo thư mục tạm, container/volume/project Compose và ba cổng localhost riêng. Môi trường con không thừa hưởng AMQP_URL, FINANCE_DB, ACADEMIC_DB hoặc .env production. Chỉ cho một job chạy; giới hạn thời gian 20 phút, RabbitMQ 512 MiB; cleanup chỉ nhắm tài nguyên lab. Không nhận command/path/port từ trình duyệt. Các ca T1–T13 chạy cùng logic với script E2E, không dùng con số dựng sẵn.
 
 **Hình và chuyển động:** xanh dương cho gửi, hổ phách cho RabbitMQ, xanh ngọc cho nhận, đỏ cho lỗi; luôn có chữ/hình đi kèm. Gói tin trên sơ đồ thật chỉ xuất hiện từ log mới; hình trang chủ minh họa nguyên lý. Nút Hiệu ứng bật/tắt chuyển động, Chữ lớn phóng chữ khi trình bày. Tắt hiệu ứng không dừng xử lý hoặc cập nhật dữ liệu; có bố cục điện thoại.
 
 ---
 
-## 4. Cài đặt và chạy lại demo
+# Chương 5. LUỒNG XỬ LÝ, TÍNH ĐÚNG VÀ GIỚI HẠN BẢO ĐẢM
 
-Chi tiết trong [README.md](../README.md). Tóm tắt:
-
-```bash
-docker compose up -d --wait            # RabbitMQ, trang quản trị http://localhost:15672 (demo/demo)
-go test ./...                          # kiểm thử đơn vị
-scripts/e2e.sh                         # kiểm thử tích hợp T1–T13, lưu vào docs/evidence/
-
-scripts/start-all.sh                   # Academic (HTTP), Dashboard, 3 worker, 4 subscriber
-cd ../thht-27-fe && npm install && npm run dev   # giao diện (repo riêng), http://localhost:3000
-```
-
-Yêu cầu: Docker, Go ≥ 1.25, Node.js ≥ 20.9. Chạy lại từ đầu: `scripts/stop.sh && docker compose down -v && rm -rf logs state`.
-
-**Triển khai:** bản trình diễn chạy trên VPS Ubuntu dùng chung với dịch vụ khác. RabbitMQ chạy bằng Docker (chỉ nghe `127.0.0.1`), các chương trình Go và web chạy bằng pm2 (namespace `thht27`), ra Internet qua nginx + Let's Encrypt tại <https://thht27.dangpham.id.vn>. Bản build được làm sẵn (`make release`) rồi chép sang để không chiếm RAM của VPS; GitHub Actions chạy kiểm thử và đóng gói ở mỗi lần push.
-
----
-
-## 5. Kiểm thử và minh chứng
-
-### 5.1. Kiểm thử đơn vị
-
-`go test ./...` – **tất cả đạt** ([unit-tests.txt](evidence/unit-tests.txt)).
-
-| Gói | Nội dung |
-|---|---|
-| `internal/event` | Thông điệp hợp lệ (cả `student.dropped`) được chấp nhận, trường lạ bị bỏ qua; từ chối: không phải JSON, thiếu trường bắt buộc, `event_type` lạ, `schema_version` mới hơn, tín chỉ ≤ 0 |
-| `internal/infra/rabbitmq` | Quy tắc so khớp topic: `*` đúng một từ, `#` không hoặc nhiều từ |
-| `internal/finance/sqlite` | Idempotent: nhận lại cùng `event_id` chỉ một hóa đơn; không idempotent thì trùng; 8 kết nối cùng xử lý một sự kiện chỉ một hóa đơn; 6 tiến trình cùng mở CSDL mới không lỗi |
-| `internal/academic/sqlite` | Outbox: lượt đăng ký và outbox ghi nguyên tử; hai relay không nhận trùng; gửi lỗi thì được nhận lại; lease hết hạn thì relay khác nhận |
-| `cmd/verify` | Worker chết vẫn tính một lần; xử lý hai lần / thiếu → không đạt; đối chiếu theo binding (không đăng ký, tham gia sau, nhận sai đăng ký); CSDL có hóa đơn trùng → không đạt dù nhật ký đúng |
-| `cmd/dashboard` | Chỉ đọc dòng log đã ghi trọn; tự đọc lại khi thư mục log bị xóa; giới hạn tần suất gửi; xem hộp lỗi bằng cách đọc rồi trả lại queue, đọc đúng header `x-death` |
-
-### 5.2. Ma trận yêu cầu – kiểm thử tích hợp (bản lịch sử)
-
-Tên Game trong bảng và các log liên kết là tên subscriber tại thời điểm chạy. Bản hiện tại thay bằng Enrollment Audit. Minh chứng mới ngày 04/12/2026 nằm ở mục cập nhật bên dưới; không dùng kết quả cũ để khẳng định E2E của bản mới.
-
-Chạy bằng `scripts/e2e.sh` với **RabbitMQ 4.1.8 thật trên VPS**, ngày 30/11/2026; **14/14 ca đạt ở bản chạy ngày 30/11/2026** ([summary.txt](evidence/summary.txt)).
-
-| Mã | Yêu cầu | Các bước | Kết quả thực tế |
-|---|---|---|---|
-| T1 | (i) Một queue, nhiều worker chia tải | 3 worker, gửi 12 | **ĐẠT** – W1/W2/W3 mỗi worker 4 sự kiện; 12/12 xử lý đúng một lần; 12 hóa đơn trong CSDL. [T1](evidence/T1-chia-tai.txt) |
-| T2 | Worker chết khi đang xử lý | W1 `-crash-on 2`; gửi 12 | **ĐẠT** – W1 chết khi giữ một thông điệp chưa ack; W2 nhận lại với cờ `redelivered`; 12/12. [T2](evidence/T2-worker-chet.txt) |
-| T3 | Thông điệp sai hợp đồng | 3 hợp lệ + 1 sai | **ĐẠT** – thông điệp sai bị `rejected`; `academic.dead-letter` có 1, header `x-death` ghi queue `finance.work`, reason `rejected`. [T3](evidence/T3-sai-hop-dong.txt) |
-| T7 | Gửi khi chưa có worker | Không chạy worker; gửi 5 | **ĐẠT** – `finance.work` Ready = 5, 0 consumer. [T7–T8](evidence/T7-T8-ben-vung.txt) |
-| T8 | Độ bền khi broker khởi động lại | Sau T7, restart RabbitMQ rồi bật W1 | **ĐẠT** – vẫn Ready = 5; W1 xử lý 5/5. [T7–T8](evidence/T7-T8-ben-vung.txt) |
-| T9 | Thêm worker để chia tải | 12 sự kiện × 500 ms; 1 rồi 3 worker | **ĐẠT** – 1 worker 6,4 s; 3 worker 2,3 s. [T9](evidence/T9-mo-rong.txt) |
-| T11a | Chết **sau** khi xử lý, **không** idempotent | W1 `-crash-after 2 -idempotent=false` | **ĐẠT (phát hiện lỗi như dự đoán)** – nhật ký ack báo 6/6 "đúng một lần" nhưng CSDL có **2 hóa đơn** cho cùng một sự kiện. [T11a](evidence/T11a-xu-ly-lap-khong-idempotent.txt) |
-| T11b | Như T11a, **có** idempotent | W1 `-crash-after 2` | **ĐẠT** – W2 nhận lại, nhận ra `event_id` đã xử lý (`duplicate`), mỗi sự kiện đúng 1 hóa đơn. [T11b](evidence/T11b-xu-ly-lap-idempotent.txt) |
-| T12 | Broker khởi động lại khi worker đang chạy | Restart RabbitMQ; gửi 6 | **ĐẠT** – W1, W2 log "mất kết nối" rồi "ĐÃ KẾT NỐI LẠI", xử lý 6/6 mà không khởi động lại tiến trình. [T12](evidence/T12-tu-ket-noi-lai.txt) |
-| T13 | Broker **ngừng hẳn** | Dừng RabbitMQ; `POST /api/enroll` 4 lượt; bật lại | **ĐẠT** – API trả **202**, outbox giữ 4 sự kiện, relay thử lại tăng dần; broker sống lại thì gửi bù, W1 xử lý 4/4. [T13](evidence/T13-outbox.txt) |
-| T4 | (ii) Pub/Sub: mỗi subscriber một bản sao | 3 subscriber; gửi 5 | **ĐẠT** – 5/5 ở Finance, Notification, Analytics; cùng `event_id` trong log cả ba bên. [T4](evidence/T4-pubsub.txt) |
-| T5 | Subscriber tạm ngừng | Tắt Notification; gửi 5; bật lại | **ĐẠT** – `notification.events` Ready = 5 khi tắt; bật lại nhận đủ. [T5](evidence/T5-subscriber-tam-tat.txt) |
-| T6 | Thêm subscriber không sửa publisher | Chạy thêm Game; gửi 3 | **ĐẠT** – 4 subscriber 3/3; lần gửi trước đó: cột Game "· (chưa tham gia)". [T6](evidence/T6-them-subscriber.txt) |
-| T10 | Nhận **theo đăng ký của mình** | 3 đăng ký rồi 2 hủy | **ĐẠT** – sự kiện hủy tới Finance, Notification, Analytics (2/2) nhưng **không tới Game** (0/0, binding `student.enrolled`); log Game không có sự kiện hủy nào. [T10](evidence/T10-theo-dang-ky.txt) |
-
-### 5.3. Ảnh trang web khi chạy thật — bản lịch sử
-
-Chụp trên VPS ngày 04/12/2026, chạy liền một lượt từ dữ liệu trống: các bước dưới đây nối tiếp nhau, nên trang Bằng chứng ở cuối tổng hợp lại toàn bộ.
-
-**Message Queue – tin xếp hàng.** Gửi 12 lượt, chụp khoảng 3 giây sau: `finance.work` có 9 ô đặc (tin đang chờ) và 3 ô viền (mỗi worker đang giữ một tin chưa ack). Mỗi worker cần 2 giây cho một tin, nên tin tới nhanh hơn 3 worker xử lý kịp và phải xếp hàng; khung "Vừa xảy ra" đang cập nhật (3/12 tin đã xong):
-
-![Message Queue – tin xếp hàng](images/web-xep-hang.png)
-
-**Message Queue – worker chết khi đang xử lý.** Gửi 12 lượt rồi tắt đột ngột W1 (`pm2 sendSignal SIGKILL thht27-W1`) khi nó đang giữ một tin. Khung "Vừa xảy ra" ghi W1 xử lý 2, W2 xử lý 5, W3 xử lý 5; thông điệp #005 được giao lại cho W2 vì W1 dừng khi chưa ack; kết quả 12/12 sự kiện đã xử lý, không sự kiện nào bị xử lý hai lần. Bảng hóa đơn ghi hóa đơn của #005 là "Giao lại":
-
-![Message Queue – worker chết](images/web-tong-quan.png)
-
-**Publish/Subscribe – gửi 6 lượt rồi hủy một lượt.** Mỗi hàng đợi hiện binding của nó; khung "Vừa xảy ra" ghi sự kiện hủy tới Finance, Notification, Analytics, còn Game không nhận vì chỉ đăng ký `student.enrolled`:
-
-![Publish/Subscribe – tin hủy](images/web-pubsub.png)
-
-**Publish/Subscribe – Notification tạm tắt.** Tắt Notification (`pm2 stop thht27-notification`) rồi gửi 6 lượt: `notification.events` có 6 ô đặc (6 bản sao đang chờ, 0 bên đọc), ô Notification ghi "đang tắt"; ba hệ thống còn lại đã xử lý 6/6. Bật lại thì Notification nhận đủ 6 bản sao đang chờ:
-
-![Notification tắt](images/web-notification-tat.png)
-
-**RabbitMQ ngừng hẳn.** `docker stop nmtht-rabbitmq` rồi bấm Đăng ký 4 lần. Trang báo RabbitMQ không trả lời nhưng Academic vẫn nhận đăng ký: ô Academic ghi "outbox: 4 chờ gửi bù", khung "Vừa xảy ra" ghi thông điệp còn trong outbox. Bật lại RabbitMQ thì Academic gửi bù, outbox về 0, các worker và subscriber tự kết nối lại, 5 tin trong hộp lỗi vẫn còn (queue durable):
-
-![Outbox](images/web-outbox.png)
-
-**Trang Bằng chứng – Kiểm tra yêu cầu, Message Queue.** Tổng hợp các bước trên: T1 – 12/12 tin xử lý đúng một lần, ba worker cùng chia việc (W1 2 · W2 5 · W3 5); T2 – tin #005 được giao lại cho worker khác, vẫn chỉ một hóa đơn; T3 – tin sai định dạng bị `finance.work` từ chối và chuyển vào hộp lỗi. Bên dưới là chi tiết từng tin theo worker (ô gạch: W1 chết trước khi ack; ↻: tin được giao lại):
-
-![Bằng chứng – Message Queue](images/web-bang-chung.png)
-
-**Trang Bằng chứng – Kiểm tra yêu cầu, Publish/Subscribe.** T4 – mỗi hệ thống có bản sao riêng của cả 6 tin (Notification nhận bù sau khi bật lại); T10 – Game không nhận tin hủy, không bản sao nào tới nhầm chỗ; T3 – tin sai định dạng bị cả 4 hệ thống từ chối, 4 bản vào hộp lỗi:
-
-![Bằng chứng – Publish/Subscribe](images/web-bang-chung-pubsub.png)
-
-**Trang Bằng chứng – Hộp lỗi.** `academic.dead-letter` giữ 5 tin: 1 bị `finance.work` từ chối, 4 bị các queue của Publish/Subscribe từ chối. Mỗi dòng ghi queue đã từ chối (đọc từ header `x-death`), lý do do bên nhận ghi vào nhật ký và nội dung tin giữ nguyên như lúc gửi. Trang đọc qua Management API rồi trả tin lại queue, nên xem bao nhiêu lần tin vẫn còn:
-
-![Hộp lỗi](images/web-hop-loi.png)
-
-
-**Phạm vi minh chứng:** các ảnh trên được chụp trước khi thay Game bằng Enrollment Audit. Giữ nguyên ảnh và tên service để không làm sai nguồn chứng cứ. Bản hiện tại dùng `audit.events`; cần chạy lại T6/T10 và chụp ảnh mới trước khi nộp.
-
----
-
-## 6. Nhận xét và thảo luận
-
-### 6.1. So sánh hai kịch bản trên cùng một RabbitMQ
+## 5.1. So sánh hai kịch bản trên cùng một RabbitMQ
 
 Message Queue và Pub/Sub trong RabbitMQ không phải hai sản phẩm khác nhau: điều quyết định là **thông điệp được chép vào bao nhiêu queue**. Một queue nhiều consumer → chia tải; nhiều queue bind vào cùng exchange → phát bản sao. Mã consumer của hai kịch bản dùng chung `internal/transport/consumer`, chỉ khác tham số.
 
-### 6.2. "Mỗi thông điệp một worker" chỉ đúng khi xử lý thành công – và phải xét cả dữ liệu nghiệp vụ
+## 5.2. "Mỗi thông điệp một worker" chỉ đúng khi xử lý thành công – và phải xét cả dữ liệu nghiệp vụ
 
 Đề ghi "trong điều kiện xử lý thành công" là chính xác. Với ack thủ công:
 
 - Worker chết **trước khi xử lý xong** (T2): thông điệp được giao lại, vẫn chỉ được xử lý một lần.
-- Worker chết **sau khi xử lý xong nhưng trước khi ack** (T11): thông điệp cũng được giao lại. Ở T11a (không idempotent), `verify` cho thấy điều quan trọng: **nhật ký ack báo 6/6 "đúng một lần"** (W1 chết nên không ghi `processed`), nhưng **CSDL Finance có 2 hóa đơn** cho `ev-…-003`. Chỉ nhìn ack là không đủ.
+- Worker chết **sau khi xử lý xong nhưng trước khi ack** (T11): thông điệp cũng được giao lại. Ở T11a bản minh chứng lịch sử (không idempotent), `verify` cho thấy điều quan trọng: **nhật ký ack báo 6/6 "đúng một lần"** (W1 chết nên không ghi `processed`), nhưng **CSDL Finance có 2 hóa đơn** cho `ev-…-003`. Chỉ nhìn ack là không đủ.
 
 Cách chữa (T11b) là **Idempotent Receiver**: ghi `event_id` vào bảng `processed_events` (khóa chính) **trong cùng transaction** với hóa đơn. Lần giao lại thấy `event_id` đã có thì bỏ qua và ack. Tách thành hai lần ghi riêng thì vẫn hỏng: đánh dấu trước rồi chết sẽ mất hóa đơn, lập hóa đơn trước rồi chết sẽ trùng.
 
-### 6.3. Thứ tự xử lý không được bảo đảm khi có nhiều worker
+## 5.3. Thứ tự xử lý không được bảo đảm khi có nhiều worker
 
 Các worker chạy song song với tốc độ khác nhau, và thông điệp được giao lại phải chờ tới lượt worker rảnh. Thứ tự hoàn thành thực tế ở T2 (lấy từ nhật ký):
 
@@ -554,17 +531,17 @@ Các worker chạy song song với tốc độ khác nhau, và thông điệp đ
 
 Sự kiện `011` được gửi sau `010` nhưng xong trước. Nếu nghiệp vụ cần thứ tự theo từng sinh viên, phải phân queue theo khóa (một consumer cho mỗi nhóm) hoặc thiết kế xử lý không phụ thuộc thứ tự. Relay của outbox thì gửi tuần tự theo thứ tự ghi và dừng lô khi lỗi, nên **thứ tự phát** được giữ.
 
-### 6.4. Lọc theo đăng ký và subscriber tham gia muộn
+## 5.4. Lọc theo đăng ký và subscriber tham gia muộn
 
-Ở T10, cùng một exchange nhưng mỗi subscriber nhận một tập sự kiện khác nhau: Analytics (`#`) nhận tất cả, Finance/Notification (`student.*`) nhận đăng ký và hủy, Enrollment Audit (`student.enrolled`) chỉ nhận đăng ký. Academic không biết và không cần biết điều này.
+Ở T10 bản Audit hiện tại, cùng một exchange nhưng mỗi subscriber nhận một tập sự kiện khác nhau: Analytics (`#`) nhận tất cả, Finance/Notification (`student.*`) nhận đăng ký và hủy, Enrollment Audit (`student.enrolled`) chỉ nhận đăng ký. Academic không biết và không cần biết điều này.
 
 Exchange không lưu thông điệp: nó chỉ chép vào các queue **đang tồn tại** lúc publish. Ở T6, Enrollment Audit nhận đủ sự kiện gửi sau khi nó chạy nhưng không có bản sao của lần gửi trước. Ngược lại, subscriber đã có queue mà tạm ngừng thì không mất gì (T5). Muốn subscriber mới đọc lại lịch sử thì phải dùng nền tảng lưu log như Kafka hoặc RabbitMQ Streams.
 
-### 6.5. Chia tải
+## 5.5. Chia tải
 
-T9: 12 sự kiện × 500 ms, 1 worker mất 6,4 s, 3 worker mất 2,3 s – nhanh khoảng 2,8 lần. Phần không giảm được là thời gian gửi và đối chiếu. Thêm worker chỉ có ích khi nút thắt nằm ở consumer.
+Ở lần chạy lab ngày 05/12/2026, T9: 12 sự kiện × 500 ms, 1 worker mất **6,3 giây**, 3 worker mất **2,4 giây** (khoảng 2,6 lần). [Nhật ký đo T9](evidence/2026-12-05-testlab/T9.txt). Đây không phải kết quả của mọi lần chạy và không dùng để dự đoán tải production. Phần không giảm được là thời gian gửi và đối chiếu. Thêm worker chỉ có ích khi nút thắt nằm ở consumer.
 
-### 6.6. Broker là điểm lỗi tập trung – và cách giảm thiểu
+## 5.6. Broker là điểm lỗi tập trung – và cách giảm thiểu
 
 | Tình huống | Không có biện pháp | Trong demo |
 |---|---|---|
@@ -574,7 +551,7 @@ T9: 12 sự kiện × 500 ms, 1 worker mất 6,4 s, 3 worker mất 2,3 s – nha
 
 Đánh đổi của outbox: dữ liệu giữa các hệ thống chỉ **nhất quán sau một khoảng trễ** (eventual consistency) – sinh viên đăng ký lúc broker ngừng sẽ thấy hóa đơn muộn hơn.
 
-### 6.7. Mức độ giảm phụ thuộc đạt được
+## 5.7. Mức độ giảm phụ thuộc đạt được
 
 | Loại phụ thuộc | Gọi API trực tiếp | Qua RabbitMQ (demo) |
 |---|---|---|
@@ -587,66 +564,222 @@ T9: 12 sự kiện × 500 ms, 1 worker mất 6,4 s, 3 worker mất 2,3 s – nha
 
 ---
 
-## 7. Hạn chế và hướng phát triển
+# Chương 6. TRIỂN KHAI, VẬN HÀNH VÀ CHẠY LẠI
 
-| Hạn chế | Hướng phát triển |
-|---|---|
-| Một broker duy nhất | Cụm RabbitMQ 3 nút với quorum queue |
-| SQLite chỉ dùng được khi các tiến trình cùng máy | PostgreSQL cho Finance/Academic (chỉ cần cài đặt lại `Repository`/`Store`) |
-| Thông điệp trong dead-letter phải xem và xử lý thủ công | Công cụ xem, sửa, gửi lại từ DLQ; cảnh báo khi DLQ tăng |
-| Chưa giữ thứ tự theo sinh viên khi nhiều worker | Phân queue theo khóa (consistent hash exchange) |
-| Subscriber mới không đọc được lịch sử | RabbitMQ Streams hoặc Kafka |
-| Tài khoản broker dùng chung, kết nối không mã hóa | Tài khoản riêng từng ứng dụng với quyền tối thiểu; TLS |
-| Theo dõi bằng nhật ký tự viết | Prometheus + Grafana (rabbitmq_prometheus), tracing theo `event_id` |
+## 6.1. Điều kiện chạy
 
----
+Linux/macOS hoặc môi trường tương thích Bash; Docker và Compose plugin để chạy RabbitMQ; Go theo go.mod để build; Python 3, curl, column cho bộ test; Node.js theo package.json nếu chạy frontend. Phiên bản build và dependency khóa trong go.mod/go.sum, package-lock.json. Không yêu cầu cài cả Redis, Kafka hoặc NATS vì đó là phương án phân tích, không phải thành phần triển khai. Khi chuyển binary Go từ máy dev sang VPS Linux, dùng bản release tĩnh `CGO_ENABLED=0 GOOS=linux GOARCH=amd64` theo Makefile để tránh phụ thuộc phiên bản GLIBC của máy build.
 
-## 8. Phân công
+## 6.2. Khởi động demo nghiệp vụ
 
-| Thành viên | Phụ trách | Sản phẩm |
+```bash
+# Terminal backend, tại gốc repo
+make build
+scripts/start-all.sh
+# Terminal frontend, tại repo thht-27-fe
+npm ci
+npm run dev
+```
+
+Kiểm tra README và biến DASHBOARD_URL trước khi chạy web: Academic/Dashboard phải trỏ tới cùng broker và thư mục log/DB của demo đang dùng. Không trộn frontend local với backend khác rồi kỳ vọng bằng chứng xuất hiện ở máy hiện tại. Địa chỉ lắng nghe và tài khoản RabbitMQ được cấu hình ngoài mã nguồn.
+
+## 6.3. Một điểm chạy toàn bộ test
+
+Trên máy được cấu hình TESTLAB_ENABLED=1, mở trang 4 Kiểm thử và bấm **Chạy toàn bộ 14 ca**. Bộ test chạy lần lượt các kịch bản với broker thật trong môi trường riêng. Đóng tab không dừng job; mở lại nhận trạng thái trên máy chủ. Mỗi ca có cách thử, kết quả mong đợi và log; ca chưa chạy không tự đánh dấu đạt. Nếu máy chủ chưa bật lab, giao diện báo rõ và không cho bấm.
+
+Trong môi trường dev, build bin/ trước, chạy Dashboard từ thư mục gốc với TESTLAB_ENABLED=1 và Docker sẵn sàng. Có thể chạy script testlab.py với mã lần chạy 16 ký tự hex do người vận hành tạo. Đây là công cụ test, không phải thành phần nghiệp vụ.
+
+Script e2e.sh gốc có reset dữ liệu để chạy độc lập. **Không gọi script gốc trực tiếp trong thư mục demo đang phục vụ.** Lab copy bộ đầu vào cần thiết và bin release vào thư mục tạm, đổi tài nguyên Compose và cổng rồi mới chạy; không sao chép .env hoặc DB production. Đây là khác biệt giữa làm sạch một môi trường thử dùng một lần và xóa bằng chứng đang trình bày.
+
+## 6.4. Các mốc trạng thái không được nhầm
+
+| Dấu hiệu | Có thể kết luận | Chưa thể kết luận |
 |---|---|---|
-| Đăng | Kiến trúc tổng thể; `internal/*`, các chương trình Go; idempotent, outbox, tự kết nối lại; `verify`; VPS, nginx, HTTPS, pm2, CI/CD | Mã nguồn backend, mục 3 và 6 của báo cáo |
-| Đức | Trang web Next.js (repo `thht-27-fe`); kết nối dữ liệu Dashboard; kịch bản trình diễn | Trang web, mục 3.11, ảnh minh họa |
-| Hùng | Chạy và giải thích T1–T13; minh chứng `docs/evidence`; Postman; trang quản trị RabbitMQ; phần lý thuyết | Mục 2 và 5 của báo cáo, bộ minh chứng |
+| HTTP 202 và event_ids | Academic đã chấp nhận/lưu outbox | RabbitMQ đã nhận hoặc người nhận đã xong |
+| published/confirm | Broker xác nhận publish theo cấu hình | Mọi subscriber đã thực hiện tác dụng nghiệp vụ |
+| received | Consumer đã được giao tin | DB đã commit |
+| processed và một hóa đơn thật | Worker xử lý, đối chiếu dữ liệu phù hợp | Exactly-once toàn hệ thống hoặc đã thanh toán |
+| rejected và x-death | Consumer từ chối và bản sao đang ở DLQ | Mọi tin trong DLQ đều của lần gửi đang xem |
+| duplicate | Nhận lại nhưng cơ chế chặn trùng đã nhận diện | Một lỗi nghiệp vụ mới phát sinh |
 
-Mỗi thành viên có tài liệu học riêng để hiểu toàn bộ luồng, không chỉ phần mình làm.
+## 6.5. Quan sát và xử lý sự cố
+
+Trước hết xác định scenario và run, tìm event_id trong Academic rồi consumer. Nếu Academic có queued mà chưa published, xem outbox/kết nối broker. Nếu published mà chưa received, kiểm tra queue, consumers, binding và thời điểm queue tồn tại. Nếu received nhưng chưa processed, xem delay, lỗi DB hoặc consumer chết. Nếu rejected, đọc lý do và x-death của DLQ. Không gửi lại vô điều kiện khi HTTP timeout vì yêu cầu có thể đã được tiếp nhận.
+
+Ready là còn chờ, Unacked là đã giao nhưng chưa xác nhận xong, Consumers là kết nối consumer hiện tại. Ready/Unacked giảm là bình thường; bộ đếm tổng đã gửi/xử lý cộng dồn chỉ giảm nếu log nguồn bị thay thế/reset. Chọn lịch sử chỉ đổi bằng chứng của run, không reset tổng hệ thống.
+
+## 6.6. Bảo mật và phạm vi vận hành
+
+Các cổng AMQP, Management API, Academic và Dashboard chỉ bind localhost; Internet truy cập web qua HTTPS/nginx. Không đưa tài khoản broker vào JS trình duyệt. API gửi giới hạn số tin/lượt và tần suất. Lab có whitelist lệnh, chặn chạy chồng, kiểm tra Origin và timeout; không phải dịch vụ CI đa người dùng có phân quyền hoàn chỉnh. Nếu triển khai công khai lâu dài, bổ sung đăng nhập giảng viên, quota và tách worker kiểm thử sang máy riêng.
+
+Một broker và SQLite phù hợp mô hình học tập, chưa phải HA. Sao lưu DB, volume, phân quyền broker, TLS AMQP, giám sát backlog và cụm quorum là hướng phát triển cần thêm thiết kế/kiểm thử, không ghi như tính năng đã hoàn thành.
 
 ---
+# Chương 7. THIẾT KẾ TRÌNH DIỄN CHO NGƯỜI MỚI
 
-## 9. Công cụ hỗ trợ đã sử dụng
+## 7.1. Hai tác vụ khác nhau
 
-- **Claude Code (Anthropic):** hỗ trợ viết mã, kịch bản kiểm thử, giao diện và bản nháp tài liệu. Nhóm đã tự chạy kiểm thử, đọc hiểu mã và chịu trách nhiệm về nội dung nộp.
-- **Docker Compose, pm2, nginx, Let's Encrypt, GitHub Actions:** chạy và triển khai.
-- **Trang quản trị RabbitMQ, `rabbitmqctl`, Postman:** quan sát queue, binding, thông điệp; gọi API (collection `docs/postman/thht27.postman_collection.json`: 13 request gồm trường hợp thành công và đầu vào không hợp lệ, có kiểm thử tự động).
+Người xem demo cần biết “tôi bấm gì, tin đi đâu, kết quả là gì”. Giảng viên kiểm chứng cần biết “yêu cầu nào, ca nào, bằng chứng từ đâu”. Vì vậy không đặt lệnh dừng broker hay một loạt mã T1/T6 trong khu gửi đăng ký. Bốn trang tạo trình tự: hiểu bài toán → xem chia việc → xem gửi bản sao → kiểm chứng cả bộ.
+
+## 7.2. Quy tắc bố cục
+
+Mỗi trang demo có một nút gửi lô mẫu làm hành động chính. Tự chọn/hủy học phần mở theo nhu cầu. Sơ đồ có nhãn bên gửi, trung gian và bên nhận; số tổng và kết quả từng lần gửi được ghi rõ phạm vi. Bảng ứng dụng dùng để xem hoạt động, không thay cho dữ liệu đối chiếu thật. Thuật ngữ tiếng Việt đứng trước, thuật ngữ môn học giữ ở phụ đề.
+
+Trang Kiểm thử mở ngay bộ test, một nút chạy và tiến độ. Danh sách chia ba nhóm: đúng đề riêng, ít nhất một lỗi theo yêu cầu chung, phần bổ sung về độ tin cậy. Mở từng ca mới thấy bước thử và expected result. “Kết quả lần gửi” là tab riêng cho dữ liệu demo, không bắt người dùng chọn model/run trước khi chạy bộ test. Cấu hình, hộp lỗi và nhật ký là lớp truy sâu.
+
+## 7.3. Màu sắc và chuyển động
+
+Xanh dương chỉ hành động, hổ phách chỉ broker, xanh ngọc chỉ hoàn tất, đỏ chỉ cần kiểm tra; mọi trạng thái có nhãn chữ, không dựa vào màu đơn độc. Animation phản ánh log mới hoặc minh họa nguyên lý có ghi nhãn, không tự tăng số để làm đẹp. Hiệu ứng có thể tắt; hỗ trợ reduced motion và chế độ chữ lớn cho máy chiếu. Bố cục hẹp cho phép cuộn bên trong sơ đồ thay vì làm tràn toàn trang.
+
+Viền xanh quanh một tiêu đề thu gọn là focus để người dùng bàn phím biết vị trí. Không xóa focus để ảnh trông sạch. Vấn đề cần sửa là nhãn “Thử lỗi T3 và thêm ứng dụng T6 ở đâu?” không thể hiện tác vụ tổng thể; bản hiện tại thay bằng một bộ kiểm thử thống nhất.
+
+## 7.4. Kịch bản trình bày ngắn
+
+| Bước | Thao tác | Câu cần giải thích |
+|---|---|---|
+| 1 | Giới thiệu, chỉ hai hình | Chia việc là một bản tin được một worker xử lý; Pub/Sub là mỗi ứng dụng có bản sao riêng |
+| 2 | Chia việc → Gửi 12 lượt | Ba worker cùng lấy việc từ finance.work; đối chiếu từng event và hóa đơn |
+| 3 | Gửi bản sao → Gửi 6 lượt, thử hủy | Ba ứng dụng bắt buộc đều nhận; Audit chỉ nhận đăng ký |
+| 4 | Kiểm thử → chạy cả bộ | Những ca gây lỗi chạy trong lab riêng, tiến độ và log là kết quả thật |
+| 5 | Mở T6/T11b và nhật ký | T6 không đổi publisher; T11b giao lại nhưng không lập thêm hóa đơn |
+
+Bộ đầy đủ cần vài phút, nên có thể khởi động khi bắt đầu buổi rồi quay lại sau demo hai mô hình. Không gọi kết quả cũ là lần vừa chạy. Báo cáo và log ghi ngày, source commit và job ID để phân biệt.
 
 ---
+# Chương 8. KIỂM THỬ VÀ MINH CHỨNG
 
-## 10. Tài liệu tham khảo
+## 8.1. Chiến lược
 
-1. G. Hohpe, B. Woolf, *Enterprise Integration Patterns*, Addison-Wesley, 2003 – Message Channel, Point-to-Point Channel, Publish-Subscribe Channel, Competing Consumers, Dead Letter Channel, Idempotent Receiver. <https://www.enterpriseintegrationpatterns.com/>
-2. RabbitMQ, *Tutorials 2–5: Work Queues, Publish/Subscribe, Routing, Topics (Go)*. <https://www.rabbitmq.com/tutorials>
-3. RabbitMQ, *Consumer Acknowledgements and Publisher Confirms*. <https://www.rabbitmq.com/docs/confirms>
-4. RabbitMQ, *Dead Letter Exchanges*. <https://www.rabbitmq.com/docs/dlx>
-5. RabbitMQ, *Exchanges* (topic exchange). <https://www.rabbitmq.com/docs/exchanges>
-6. C. Richardson, *Pattern: Transactional outbox*. <https://microservices.io/patterns/data/transactional-outbox.html>
-7. RabbitMQ, *amqp091-go – Go client for AMQP 0-9-1*. <https://github.com/rabbitmq/amqp091-go>
-8. Tài liệu bài giảng học phần Nhập môn Tích hợp hệ thống.
+Kiểm thử đơn vị kiểm tra hợp đồng, topic matching, SQL transaction/outbox, logic đối chiếu và API. Kiểm thử frontend kiểm tra các điều kiện pass/fail quan trọng, không chỉ render nhãn. Kiểm thử tích hợp dùng RabbitMQ thật để kiểm chứng topology, ack, giao lại, broker restart và thêm subscriber. Nghiệm thu trình duyệt kiểm tra thao tác, đường dẫn, phản hồi và màn hình hẹp. Không lấy test frontend thay bằng chứng broker.
 
-## Phụ lục: đối chiếu theo lần thử (bản cập nhật)
+## 8.2. Ma trận yêu cầu - ca thử
 
-- Trang demo giữ một `run_id` đã chọn, kể cả khi trình duyệt khác gửi sự kiện; chọn lại lần gửi và truy nhật ký ngay ở trang Bằng chứng.
-- Ba mốc riêng: Academic tiếp nhận (outbox) → RabbitMQ xác nhận publish → consumer xử lý/ack. HTTP 202 không có nghĩa bên nhận đã xử lý.
-- `GET /api/runs?scenario=work|pubsub&run=<id>` đọc danh sách sự kiện từ CSDL Academic ở chế độ chỉ đọc; kịch bản work đối chiếu số hóa đơn thật trong CSDL Finance. Endpoint trả kèm nhật ký đầy đủ của lần thử, không chỉ cửa sổ 3.000 bản ghi SSE.
-- Thiếu dữ liệu hoặc không đọc được Finance thì hiển thị chờ xác minh, không báo ĐẠT. Pub/Sub luôn yêu cầu Finance, Notification, Analytics; phát hiện nhận sai binding và xử lý thành công lặp.
-- Subscriber bổ sung là **Enrollment Audit** (`cmd/audit-sub`, `audit.events`, binding `student.enrolled`): chỉ ghi nhận đăng ký mới, không phải sổ theo dõi trạng thái hiện tại. Hủy không tạo dòng mới.
-- Dữ liệu Ready/Unacked/Consumers là số liệu toàn hệ thống; bảng kết quả và log được lọc theo lần thử.
-- Các bảng nghiệp vụ Pub/Sub là trình chiếu hoạt động từ log; Finance subscriber ghi nhận nghĩa vụ học phí qua log, chưa phải ứng dụng kế toán hoàn chỉnh.
-- Minh chứng ngay trong `docs/evidence/` thuộc bản lịch sử. Không đổi tên service bên trong log cũ. Bản mới được kiểm thử lại ngày 04/12/2026: **14/14 ca đạt với RabbitMQ 4.1.8 thật**. Xem [tổng hợp mới](evidence/2026-12-04-audit/summary.txt) và [nguồn/cách chạy](evidence/2026-12-04-audit/README.md). T6 chứng minh thêm Audit không sửa publisher; T10 chứng minh Audit không nhận hủy.
-- Kiểm thử chạy trong container, volume, checkout và cổng riêng trên VPS; không dừng broker production. Đã dọn tài nguyên thử nghiệm sau khi thu minh chứng.
-- Finance Pub/Sub hiện từng sự kiện đăng ký/hủy của lần thử. Analytics hiện số lượt và biến động (+đăng ký/−hủy), không suy diễn tổng số sinh viên đang học. Thông báo hủy không khẳng định đã hoàn tiền.
-- Kiểm thử frontend: **14/14 ca hồi quy**, TypeScript và build production đạt. Giao diện mới đã triển khai trên VPS; GitHub Actions kiểm tra build/test, bước deploy tự động còn bỏ qua vì thiếu secrets VPS.
+| Ca | Nhóm | Thao tác chính | Kết quả phải có |
+|---|---|---|---|
+| T1 | Đề riêng (i) | 3 worker, 12 tin | 3 worker có việc, mỗi event một hóa đơn |
+| T4 | Đề riêng (ii) | 3 ứng dụng, 5 tin | Finance/Notification/Analytics mỗi bên đủ 5 |
+| T6 | Đề riêng mở rộng | Gửi với 3 bên; thêm Audit/queue mới; gửi tiếp | Audit chỉ nhận mới, Academic SHA256 không đổi |
+| T10 | Đăng ký nhận sự kiện | Gửi đăng ký và hủy | Audit không nhận hủy, ba bên gốc nhận đúng |
+| T3 | Lỗi theo yêu cầu chung | 3 hợp lệ + 1 sai | Hợp lệ xử lý đủ; sai rejected, DLQ có x-death |
+| T2 | Bổ sung | Worker chết trước ack | Tin giao lại, xử lý đủ, không trùng hóa đơn |
+| T5 | Bổ sung | Tắt Notification, gửi 5, bật lại | Queue giữ và bên nhận xử lý bù 5 |
+| T7 | Bổ sung | Không có worker, gửi 5 | Ready = 5 |
+| T8 | Bổ sung | Restart sau T7 | 5 tin còn nguyên và xử lý đủ |
+| T9 | Bổ sung/hiệu năng | 12 × 500 ms, 1 so với 3 worker | 3 worker nhanh hơn trong môi trường thử |
+| T11a | Đối chứng gây lỗi | Không idempotent, chết sau commit | Verify phải phát hiện hóa đơn trùng |
+| T11b | Bổ sung/khắc phục | Bật idempotent, lặp lỗi sau commit | Duplicate bị chặn; mỗi event một hóa đơn |
+| T12 | Bổ sung | Restart broker khi worker chạy | Log tự reconnect, xử lý lô mới đủ |
+| T13 | Bổ sung | Broker tắt, POST 4 đăng ký, bật lại | 202, outbox giữ 4, gửi bù đủ |
 
-- Rà lại cách trình bày: chọn kết quả ở Bằng chứng bằng loại tin và thời gian gửi; mã run nội bộ giữ trong URL/API, Event ID thể hiện trong phần theo dõi và nhật ký. “Hoàn tất” thể hiện xử lý đủ lô đang xem; “Đạt” theo yêu cầu được trình bày ở Bằng chứng. Checklist tách nội dung riêng Chủ đề 07 và yêu cầu chung bắt buộc thử ít nhất một lỗi/ngoại lệ. Giữ đầy đủ Event ID ở ma trận và nhật ký để kiểm chứng.
+Có 14 ca vì T11 gồm hai nhánh a/b; mã T1–T13 giữ để đối chiếu script và log. “Đạt” T11a là phát hiện đúng lỗi mong đợi, không phải hóa đơn trùng được chấp nhận trong hệ thống đúng.
 
-- Sơ đồ cả hai kịch bản hiện số cộng dồn từ toàn bộ nhật ký server; chọn lịch sử hoặc gửi lô mới không xóa bộ đếm. Khung kết quả và bảng nghiệp vụ vẫn đối chiếu riêng một lần gửi. API trả tổng độc lập cửa sổ SSE 3.000 bản ghi.
-- Hộp lỗi lấy lý do từ nhật ký của lần gửi gốc và nhận diện tin thử bằng bản ghi Academic, nên người xem biết vì sao tin thiếu dữ liệu được giữ lại. Không xóa tin DLQ khi xem.
+## 8.3. Nguồn chứng cứ và tính trung thực
+
+Minh chứng của bản Audit ngày 04/12/2026 ở docs/evidence/2026-12-04-audit, 14/14 ca đạt trên RabbitMQ 4.1.8. Các log 30/11 trong thư mục evidence gốc dùng subscriber Game lịch sử; không đổi tên bên trong chúng. Báo cáo này dùng bản Audit làm hiện trạng và không dùng ảnh Game để mô tả web mới.
+
+Nghiệm thu web 05/12 trước khi thêm lab: run MQ 72b1babc87c7e539 có 12 hóa đơn, Pub/Sub b90396c334e2d9f2 có 6 × 4 lượt xử lý, run hủy 24a0f6b64b2ce73e tới ba ứng dụng gốc và không tới Audit. Run lỗi 533f1def4dc9c35e bị từ chối, không có hóa đơn. Các bản ghi này có API và ảnh tại thư mục browser; là các lần thử riêng, không thay cho T6 thêm queue mới.
+
+Bộ chạy tập trung mới ngày **05/12/2026** đã hoàn tất **14/14 ca đạt**, job `f6e1eb220b3f1b6a`, source backend `a1003da19181dc402f83b16c12221b61dad24835`. Bắt đầu 09:56:49, kết thúc 10:00:39 (UTC+7), tổng 230 giây. T6 có hai SHA256 Academic giống nhau; log cho thấy Audit không nhận lượt trước khi queue được tạo và nhận đủ lượt mới. [Trạng thái máy chủ](evidence/2026-12-05-testlab/status.json), [nhật ký đầy đủ](evidence/2026-12-05-testlab/output.txt), [T6](evidence/2026-12-05-testlab/T6.txt), [T11a](evidence/2026-12-05-testlab/T11a.txt), [T11b](evidence/2026-12-05-testlab/T11b.txt). GUI hiển thị trạng thái máy chủ trả về; thiếu ca, job lỗi hoặc timeout không được coi là đạt đầy đủ.
+
+**Giao diện nghiệm thu sau khi chạy bộ đầy đủ:** một nút chạy, kết luận 14/14, thời điểm và đường dẫn nhật ký. Đây là ảnh chụp bản triển khai ngày 05/12/2026, không phải mockup.
+
+![Trang kiểm thử tập trung sau lần chạy 14 ca](evidence/2026-12-05-testlab/browser/tests-desktop.jpg)
+
+## 8.4. Những gì kiểm thử chưa chứng minh
+
+Chưa đo tải lớn, failover cụm nhiều node, hỏng ổ đĩa, mất máy, an ninh toàn diện hoặc usability với người dùng độc lập. T1 kiểm tra workload hữu hạn; không chứng minh số lượng ba worker luôn chia bằng nhau. T9 chỉ so sánh có kiểm soát trong cùng job; kết quả chịu ảnh hưởng CPU, I/O và chi phí kiểm tra. T6 hash tệp chạy chứng minh không thay publisher trong thử nghiệm, không chứng minh mọi thay đổi schema tương lai đều tương thích.
+
+---
+# Chương 9. ĐÁNH GIÁ, HẠN CHẾ VÀ HƯỚNG PHÁT TRIỂN
+
+## 9.1. Kết quả theo bài toán
+
+Hai topology giải quyết hai nhu cầu khác nhau: chia tải cho cùng một trách nhiệm và phát sự kiện cho những trách nhiệm độc lập. Queue là đơn vị giữ bản sao; số consumer của cùng queue không làm tăng số bản sao nghiệp vụ. Khi một ứng dụng Pub/Sub cần mở rộng, có thể chạy nhiều consumer cùng queue của ứng dụng đó: chia việc bên trong một subscription và phát bản sao giữa các subscription là hai lớp kết hợp được.
+
+Điểm quan trọng của phần làm sâu là có thí nghiệm đối chứng: không idempotent gây trùng sau commit; bật idempotent chặn tác dụng lặp. Outbox bảo vệ khe hở giữa ghi nghiệp vụ và publish nhưng chấp nhận độ trễ và khả năng phát trùng. Các kết luận gắn với dữ liệu thực và giả định lưu trữ, không dùng thuật ngữ exactly-once như một lời hứa bao trùm.
+
+## 9.2. Hạn chế còn lại
+
+| Hiện trạng | Rủi ro | Cải tiến hợp lý khi cần |
+|---|---|---|
+| Một broker, classic queue | Mất máy/volume có thể mất tin; không HA | Cụm 3 node, quorum queue, kiểm thử failover và sao lưu |
+| SQLite cùng host | Tranh ghi, không phù hợp writer nhiều máy | PostgreSQL; giữ ranh giới Repository/Store |
+| Bên Pub/Sub mô phỏng tác dụng bằng log | Không phải email/kế toán thật | Adapter email sandbox, ledger transaction và dedup riêng |
+| Nhiều worker xử lý song song | Thứ tự hoàn thành khác thứ tự phát | Partition theo khóa nghiệp vụ hoặc version/sequence kiểm soát xung đột |
+| Queue mới không replay | Bên mới thiếu lịch sử | Snapshot/bootstrap, outbox archive hoặc log broker/streams khi có yêu cầu |
+| DLQ chỉ xem | Cần người xử lý lỗi; không tự phục hồi dữ liệu sai | Quy trình sửa/tái phát có audit, tránh gửi lại mù quáng |
+| Lab cùng máy chủ demo | Có tranh tài nguyên dù dữ liệu tách | Máy/runner riêng, quota, người dùng được phân quyền |
+| UI tự nghiệm thu | Chưa biết chắc người mới hiểu hết | Cho người chưa biết thử tác vụ, đo điểm mắc và sửa theo quan sát |
+
+## 9.3. Không mở rộng phạm vi để gây ấn tượng
+
+Không thêm Game, gamification, dashboard nghiệp vụ lớn hoặc số liệu marketing. Subscriber Audit có lý do cụ thể: chỉ theo dõi đăng ký mới và là đối tượng thêm sau để chứng minh yêu cầu đề. Nếu bỏ Audit, vẫn phải có một subscriber bổ sung khác để trình diễn T6. Nếu giữ Audit, phải giải thích không phải sổ trạng thái đăng ký sau hủy.
+
+Không đổi sang Kafka chỉ vì “hệ thống lớn hay dùng”, cũng không cho rằng RabbitMQ luôn tốt nhất. Nếu bài toán đổi sang lịch sử dài hạn và replay cho nhiều nhóm, quyết định công nghệ cần được xét lại theo tiêu chí ở Chương 3.
+
+---
+# Chương 10. PHÂN CÔNG, CHUẨN BỊ BẢO VỆ VÀ KẾT LUẬN
+
+## 10.1. Phân công đề xuất và trách nhiệm chung
+
+Đề yêu cầu nhóm chủ động phân chia nhiệm vụ và mọi thành viên hiểu kiến trúc, luồng dữ liệu, cơ chế tích hợp. Vì vậy báo cáo cần bảng phân công. Bảng dưới là phạm vi phụ trách/chuẩn bị bảo vệ; không tự suy diễn tỷ lệ đóng góp hoặc xác nhận thay thành viên về công việc đã hoàn thành.
+
+| Thành viên | Phần phụ trách sâu | Sản phẩm cần trình bày | Nội dung cả nhóm cùng nắm |
+|---|---|---|---|
+| Phạm Hải Đăng - B24DCCC047 | Backend, RabbitMQ, dữ liệu/transaction, outbox, idempotency, vận hành | Chỉ code luồng phát/nhận, giải thích T11/T13 và chọn công nghệ | Bài toán, hai topology, Event ID, T1/T4/T6 và một lỗi |
+| Nguyễn Việt Hùng - B24DCCC136 | Lý thuyết, truy vết yêu cầu, kiểm thử/minh chứng | Chạy bộ test, mở log T6/T10, giải thích vì sao đạt/không đạt | Như trên; phải thực hành web và đọc ít nhất một luồng code |
+| Phạm Minh Đức - B24DCCC070 | Frontend, HTTP/SSE, kết quả theo run, bố cục demo | Gửi thử, sơ đồ, nguồn dữ liệu, chỉ log/Event ID và giải thích UI | Như trên; phải phân biệt ack, confirm, 202 và idempotency |
+
+## 10.2. Mỗi người phải tự trả lời được
+
+Vì sao một queue ba consumer không phải Pub/Sub tới ba ứng dụng? Vì sao Notification tắt có thể nhận bù nhưng Audit mới tạo không có tin cũ? Vì sao 202 khác publisher confirm và consumer ack? Vì sao chết sau commit có thể lập trùng? Vì sao T11a được gọi đạt khi cố ý phát hiện lỗi? Vì sao Redis Pub/Sub không thay ngang Redis Streams? Khi cần replay thì chọn lại thiết kế nào? Đây là câu hỏi kiểm tra hiểu bài, không phải kịch bản học thuộc câu chữ.
+
+## 10.3. Công cụ hỗ trợ
+
+Nhóm sử dụng công cụ AI hỗ trợ tìm hiểu, viết mã, rà thiết kế và tài liệu, gồm Claude Code và Codex; tài liệu chính thức và DDIA dùng để kiểm tra khái niệm. Mã được kiểm thử và kết quả có nguồn log/DB. Theo đề, việc dùng AI không thay trách nhiệm giải thích, kiểm chứng và điều chỉnh của từng thành viên. Không gán lời khẳng định “đã tự đọc hiểu toàn bộ” khi việc đó cần nhóm thực hiện trước bảo vệ.
+
+## 10.4. Kết luận
+
+Giải pháp dùng RabbitMQ để trình diễn trực tiếp Message Queue và Publish/Subscribe theo đúng hai kịch bản của đề. Bằng chứng không dừng ở animation: có event_id, queue/binding, log nhận tin và CSDL Finance. Subscriber bổ sung tự tạo subscription, không yêu cầu sửa publisher. Những ca lỗi làm rõ giới hạn của ack và lợi ích/chi phí của idempotency, outbox. Giao diện bốn trang ưu tiên hiểu luồng; kiểm thử được tập trung trong một môi trường có thể chạy lại. Các giới hạn về HA, lưu lịch sử, hiệu năng và nghiệp vụ mô phỏng được nêu rõ.
+
+---
+# TÀI LIỆU THAM KHẢO
+
+Các nguồn trực tuyến được kiểm tra ngày 05/12/2026. DDIA dùng **ấn bản thứ nhất, 2017** để thống nhất tên mục và số trang; không gán số trang của ấn bản khác.
+
+- **[R1]** Martin Kleppmann. *Designing Data-Intensive Applications*. O'Reilly Media, 2017. Chương 1: Reliable, Scalable, and Maintainable Applications; chương 7: Transactions; chương 11: Stream Processing, tr. 425–436 (broker, consumer và replay), tr. 461–462 (idempotence). [Trang sách của tác giả](https://dataintensive.net/).
+- **[R2]** RabbitMQ. [Consumer Acknowledgements and Publisher Confirms](https://www.rabbitmq.com/docs/confirms). Phân biệt confirm và ack, redelivery, prefetch.
+- **[R3]** RabbitMQ. [Consumers](https://www.rabbitmq.com/docs/consumers). Cạnh tranh consumer và thứ tự; [Quorum Queues](https://www.rabbitmq.com/docs/quorum-queues) cho hướng HA, không phải queue type đang dùng.
+- **[R4]** RabbitMQ. [Exchanges](https://www.rabbitmq.com/docs/exchanges), [Dead Letter Exchanges](https://www.rabbitmq.com/docs/dlx), [Go Tutorials](https://www.rabbitmq.com/tutorials).
+- **[R5]** Redis. [Redis Pub/Sub](https://redis.io/docs/latest/develop/pubsub/) và [Streams](https://redis.io/docs/latest/develop/data-types/streams/). Không đánh đồng hai mô hình.
+- **[R6]** NATS. [Core NATS](https://docs.nats.io/learn/core-nats/). Pub/Sub tức thời, at-most-once.
+- **[R7]** NATS. [JetStream](https://docs.nats.io/concepts/jetstream). Stream/consumer, persistence, replay và acknowledgement.
+- **[R8]** Apache Kafka. [Design, phiên bản 4.1](https://kafka.apache.org/41/design/design/). Log, consumer position, delivery và retention.
+- **[R9]** BullMQ. [What is BullMQ](https://docs.bullmq.io/). Phạm vi thư viện job queue và hệ sinh thái hiện có.
+- **[R10]** BullMQ. [Going to production](https://docs.bullmq.io/guide/going-to-production). Cấu hình backend, persistence và vận hành.
+- **[R11]** Gregor Hohpe, Bobby Woolf. *Enterprise Integration Patterns*. Addison-Wesley, 2003. [Competing Consumers](https://www.enterpriseintegrationpatterns.com/patterns/messaging/CompetingConsumers.html), Point-to-Point Channel, Publish-Subscribe Channel, Idempotent Receiver, Dead Letter Channel.
+- **[R12]** Chris Richardson. [Transactional Outbox](https://microservices.io/patterns/data/transactional-outbox.html). Dùng để phân tích khe hở dual write và khả năng phát trùng.
+- **[R13]** TS. Nguyễn Huy Trung. *Chủ đề - sinh viên*, học phần Nhập môn Tích hợp hệ thống. Yêu cầu chung tr. 1 và Chủ đề 07 tr. 5. Là nguồn yêu cầu, không phải bằng chứng mọi phần bổ sung đều bắt buộc.
+
+---
+# PHỤ LỤC A. API VÀ CẤU TRÚC DỮ LIỆU QUAN SÁT
+
+| Endpoint | Vai trò | Lưu ý kiểm chứng |
+|---|---|---|
+| POST /api/send | Web chuyển yêu cầu sang Academic /api/enroll | 202 chỉ là tiếp nhận; event_ids dùng theo dấu |
+| GET /api/catalog | Sinh viên/học phần giả lập | SV001–SV003 không phải MSSV thật |
+| GET /api/runs?scenario=...&run=... | Manifest, log đầy đủ và đối chiếu hóa đơn | Đọc CSDL ở chế độ chỉ đọc; không có DB không được tự tạo DB rỗng rồi báo đạt |
+| GET /api/stream | SSE lịch sử và log/số liệu mới | Cửa sổ stream có giới hạn; kết luận run dựa thêm manifest/nhật ký đầy đủ |
+| GET /api/queues | Queue/binding hiện tại | Số liệu toàn hệ thống, không riêng run |
+| GET /api/dead-letters | Đọc tin lỗi rồi trả lại queue | Không purge; có x-death, queue, lý do |
+| POST /api/tests | Khởi động bộ tích hợp trong lab riêng | Không nhận lệnh tùy ý; chỉ một job, có giới hạn |
+| GET /api/tests | Tiến độ/kết quả job gần nhất | Có source_commit, started_at/finished_at, trạng thái từng ca |
+| GET /api/tests?case=T6 | Nhật ký kiểm chứng ca T6 của job | Mã ca whitelist, không ghép đường dẫn tùy ý |
+
+Không đưa .env, mật khẩu broker hoặc dữ liệu cá nhân thật vào báo cáo. Trạng thái kết nối của web chỉ nói về đường quan sát, không kết luận thay hoạt động RabbitMQ.
+
+# PHỤ LỤC B. HƯỚNG DẪN ĐỌC MỘT MINH CHỨNG
+
+Chọn một event_id của T1. Tìm Academic published; tìm consumer received/processed cùng ID; xác định instance W1/W2/W3; kiểm tra hóa đơn tương ứng đúng một. Sau đó chọn một event_id của T4: cùng ID phải có tại ba ứng dụng bắt buộc, mỗi bên đúng một lần xử lý thành công theo subscription. Với T6, đọc thời điểm gửi trước, queue_created và gửi sau; bản ghi Academic SHA256 trước/sau phải trùng.
+
+Với T3, tìm rejected và queue bị từ chối trong x-death, không cộng tin đó vào số đã xử lý hợp lệ. Với T11a, cần đọc kết quả CSDL chứ không chỉ số dòng processed, vì W1 có thể đã ghi hóa đơn rồi chết trước khi ghi log thành công. Với T13, đọc cả mã HTTP, outbox trong lúc broker tắt và log gửi bù sau khi broker hoạt động. Mỗi kết luận cần liên kết đủ mốc trước/sau.
