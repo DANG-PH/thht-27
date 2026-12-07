@@ -31,6 +31,25 @@ FILES = {
 }
 
 
+def source_revision(source: Path) -> str:
+    """Source ZIPs have no .git; the submission includes a commit marker."""
+    if (source / '.git').exists():
+        try:
+            revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=source,
+                                               text=True, stderr=subprocess.DEVNULL, timeout=5).strip()
+            if re.fullmatch(r'[a-f0-9]{40,64}', revision):
+                return revision
+        except (OSError, subprocess.SubprocessError):
+            pass
+    try:
+        revision = (source / 'SOURCE_COMMIT').read_text().strip()
+        if re.fullmatch(r'[a-f0-9]{40,64}', revision):
+            return revision
+    except OSError:
+        pass
+    return 'source-archive'
+
+
 def select_case(script: str, selected: str) -> str:
     """Reuse real E2E cases, with only the setup needed by the selected case."""
     if selected == 'all':
@@ -124,7 +143,7 @@ def main():
         dest = LAB / job
         dest.mkdir(exist_ok=True)
         state = dict(id=job, status='running', phase='Chuẩn bị RabbitMQ riêng', started_at=int(time.time()),
-                     finished_at=None, selection=selected, requested_cases=requested, results={}, error=None, source_commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip())
+                     finished_at=None, selection=selected, requested_cases=requested, results={}, error=None, source_commit=source_revision(ROOT))
 
         def save():
             p = LAB / 'status.tmp'

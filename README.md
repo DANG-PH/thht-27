@@ -305,4 +305,9 @@ Mở một ca trên trang Kiểm thử → **Chạy lại ca này**. API nhận 
 
 Kết quả từng ca giữ tại `.testlab/cases.json` cùng job và thời điểm tương ứng. Chạy riêng T6 không xóa kết quả T1/T4/...; nhật ký được đọc theo cả `case` và `job`. Dòng tổng kết trên web chỉ thuộc lượt vừa chọn (1/1 hoặc 14/14), không gộp các lần chạy thành một bộ mới. Chặn chạy chồng; hết lượt có thể tiếp tục ca khác.
 
-Kiểm tra adapter chọn ca: `python3 -B scripts/test_testlab.py` (6 kiểm thử, không cần Docker). Cách chạy `all` giữ nguyên harness E2E.
+Kiểm tra adapter chọn ca: `python3 -B scripts/test_testlab.py` (8 kiểm thử, không cần Docker). Cách chạy `all` giữ nguyên harness E2E.
+
+
+### Chạy từ mã nguồn trong file ZIP
+
+Bộ test lab chạy được khi thư mục không có `.git`. Nếu có `SOURCE_COMMIT` hợp lệ trong thư mục backend, log dùng mã phiên bản đó; nếu thiếu cả hai, log ghi `source-archive`. Thiếu lịch sử Git không chặn việc chạy test. Tệp marker chỉ là thông tin nguồn, không được thực thi như lệnh.

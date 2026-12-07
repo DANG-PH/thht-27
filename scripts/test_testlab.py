@@ -1,9 +1,10 @@
 """Regression checks for selecting real E2E cases; no Docker needed."""
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
-from testlab import FILES, select_case
+from testlab import FILES, select_case, source_revision
 
 
 class SelectedCases(unittest.TestCase):
@@ -43,6 +44,20 @@ class SelectedCases(unittest.TestCase):
         self.assertNotRegex(self.script, r'bin/verify[^\n]+\| grep -\w*q')
         producer = 'import sys,time;print("  audit  0/0 ",flush=True);time.sleep(.03);print("notification: done",flush=True)'
         subprocess.run(['bash','-o','pipefail','-c', '"$1" -c "$2" | grep -E "^  audit +0/0 " >/dev/null','test',sys.executable,producer],check=True)
+
+    def test_source_zip_uses_recorded_commit_without_git(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder)
+            commit = 'a' * 40
+            (source / 'SOURCE_COMMIT').write_text(commit + '\n')
+            self.assertEqual(source_revision(source), commit)
+
+    def test_missing_or_invalid_archive_marker_does_not_block_tests(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder)
+            self.assertEqual(source_revision(source), 'source-archive')
+            (source / 'SOURCE_COMMIT').write_text('invalid metadata')
+            self.assertEqual(source_revision(source), 'source-archive')
 
 
 if __name__ == '__main__':
